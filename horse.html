@@ -575,41 +575,44 @@ onAuthStateChanged(auth,user=>{
   updateTotal();
  },e=>el("balance").textContent=e.message));
 
- stops.push(onSnapshot(
- collection(db,"profiles"),s=>{
-  profiles=Object.fromEntries(
-  s.docs.map(d=>[d.id,d.data().nickname]));
-  renderRanking();
- }));
+ 
+ const rankingButton=document.createElement("button");
+ rankingButton.textContent="ランキングを更新";
 
- stops.push(onSnapshot(
- collection(db,"users"),s=>{
-  users=s.docs.map(d=>({
-   id:d.id,
-   points:d.data().points||0
-  }));
-  renderRanking();
- }));
+ el("ranking").append(rankingButton);
 
- stops.push(onSnapshot(
- query(tickets,where("uid","==",user.uid)),s=>{
-  el("history").replaceChildren();
+ rankingButton.onclick=async()=>{
+  rankingButton.disabled=true;
 
-  if(s.empty){
-   el("history").textContent="投票履歴なし";
+  try{
+   const [p,u]=await Promise.all([
+    getDocs(collection(db,"profiles")),
+    getDocs(collection(db,"users"))
+   ]);
+
+   if(auth.currentUser?.uid!==user.uid)return;
+
+   profiles=Object.fromEntries(
+    p.docs.map(d=>[d.id,d.data().nickname])
+   );
+
+   users=u.docs.map(d=>({
+    id:d.id,
+    points:d.data().points||0
+   }));
+
+   renderRanking();
+   el("ranking").prepend(rankingButton);
+
+  }catch(e){
+   alert(e.message);
+  }finally{
+   setTimeout(()=>{
+    rankingButton.disabled=false;
+   },15000);
   }
+ };
 
-  s.forEach(d=>{
-   const t=d.data();
-
-   record(el("history"),
-   t.type+" "+t.key+
-   " / "+fmt(t.stake)+" pt / "+
-   (t.settled
-   ?"払戻 "+fmt(t.payout)+" pt"
-   :"結果待ち"));
-  });
- },e=>el("message").textContent=e.message));
 
  updateTotal();
 });

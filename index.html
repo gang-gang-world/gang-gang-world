@@ -3351,14 +3351,10 @@ onAuthStateChanged(auth,user=>{
 
   const admin = user.uid===ADMIN;
 
-  const ticketQuery = admin
-
-    ? collection(db,"tickets")
-
-    : query(
-        collection(db,"tickets"),
-        where("uid","==",user.uid)
-      );
+  const ticketQuery = query(
+  collection(db,"tickets"),
+  where("uid","==",user.uid)
+);
 
   stops.push(
 

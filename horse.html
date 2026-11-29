@@ -851,23 +851,36 @@ function isWinner(type,key,result,count){
  }
 }
 
+
 action("settle",async()=>{
+
+ const msg=el("adminMessage");
+
+ msg.textContent="未払戻しを確認中...";
+
  const snap=await getDocs(
- query(tickets,where("settled","==",false))
+  query(tickets,where("settled","==",false))
  );
 
+ const total=snap.size;
+ let done=0;
+
  for(const d of snap.docs){
+
+  msg.textContent=
+   "払戻処理中："+done+" / "+total+"件";
+
   await runTransaction(db,async t=>{
+
    const r=(await t.get(raceRef)).data();
    const ticket=(await t.get(d.ref)).data();
 
-   if(ticket.settled)return;
+   if(!ticket||ticket.settled)return;
 
-   if(r.status!=="確定"||r.round!==ticket.round)
-   throw Error("対象レースが未確定です");
-
-   const u=doc(db,"users",ticket.uid);
-   const p=(await t.get(u)).data();
+   if(!r||r.status!=="確定"||
+      r.round!==ticket.round){
+    throw Error("対象レースが未確定です");
+   }
 
    const win=isWinner(
     ticket.type,
@@ -877,24 +890,47 @@ action("settle",async()=>{
    );
 
    const payout=win
-   ?Math.floor(ticket.stake*ticket.odds)
-   :0;
+    ?Math.floor(ticket.stake*ticket.odds)
+    :0;
 
-   if(!p||!Number.isSafeInteger(p.points+payout))
-   throw Error("ポイント計算エラー");
+   if(!Number.isSafeInteger(payout)||payout<0){
+    throw Error("払戻金額エラー");
+   }
 
-   t.update(u,{
-    points:p.points+payout
-   });
+   if(payout>0){
+
+    const u=doc(db,"users",ticket.uid);
+    const p=(await t.get(u)).data();
+
+    if(!p||!Number.isSafeInteger(p.points+payout)){
+     throw Error("ポイント計算エラー");
+    }
+
+    t.update(u,{
+     points:p.points+payout
+    });
+
+   }
 
    t.update(d.ref,{
     settled:true,
     payout,
     finalOdds:ticket.odds
    });
-  });
+
+  },{maxAttempts:3});
+
+  done++;
+
+  msg.textContent=
+   "払戻処理中："+done+" / "+total+"件";
+
  }
+
+ alert("払戻完了！ "+done+"件");
+
 });
+
 
 action("reset",async()=>{
  const pending=await getDocs(

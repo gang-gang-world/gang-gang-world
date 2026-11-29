@@ -1103,65 +1103,104 @@ function watchLists(user){
 
   if(!user)return;
 
-  const err=e=>{
-    el("playMessage").textContent=e.message;
-  };
+  function addRefresh(id,label,makeQuery,render){
 
-  listStops.push(
-    onSnapshot(
-      query(
-        collection(db,"tickets"),
-        where("uid","==",user.uid)
-      ),
-      snap=>{
+    const area=el(id);
+    const button=document.createElement("button");
+    button.textContent=label;
 
-        el("history").replaceChildren();
+    const output=document.createElement("div");
 
-        snap.forEach(d=>{
+    area.append(button,output);
 
-          const t=d.data();
-          const line=document.createElement("p");
+    button.onclick=async()=>{
 
-          line.textContent=
-            t.key+" / "+t.stake+"pt / "+
-            (t.settled
-              ?"払戻 "+t.payout+"pt"
-              :"未確定");
+      if(auth.currentUser?.uid!==user.uid)return;
 
-          el("history").append(line);
-        });
-      },
-      err
-    )
+      button.disabled=true;
+
+      try{
+
+        const snap=await getDocs(makeQuery());
+
+        if(auth.currentUser?.uid!==user.uid)return;
+
+        output.replaceChildren();
+
+        render(snap,output);
+
+      }catch(e){
+
+        output.textContent=e.message;
+
+      }finally{
+
+        setTimeout(()=>{
+          button.disabled=false;
+        },15000);
+
+      }
+
+    };
+
+  }
+
+  addRefresh(
+    "history",
+    "投票履歴を更新",
+    ()=>query(
+      collection(db,"tickets"),
+      where("uid","==",user.uid)
+    ),
+    (snap,output)=>{
+
+      snap.forEach(d=>{
+
+        const t=d.data();
+        const line=document.createElement("p");
+
+        line.textContent=
+          t.key+" / "+t.stake+"pt / "+
+          (t.settled
+            ?"払戻 "+t.payout+"pt"
+            :"未確定");
+
+        output.append(line);
+
+      });
+
+    }
   );
 
-  listStops.push(
-    onSnapshot(
-      collection(db,"users"),
-      snap=>{
+  addRefresh(
+    "ranking",
+    "ランキングを更新",
+    ()=>collection(db,"users"),
+    (snap,output)=>{
 
-        el("ranking").replaceChildren();
+      snap.docs.sort(
+        (a,b)=>b.data().points-a.data().points
+      ).forEach((d,i)=>{
 
-        snap.docs.sort(
-          (a,b)=>b.data().points-a.data().points
-        ).forEach((d,i)=>{
+        const line=document.createElement("p");
 
-          const line=document.createElement("p");
+        line.textContent=
+          (i+1)+"位 "+
+          (d.data().nickname||
+          (d.id===user.uid
+            ?"あなた"
+            :"参加者 "+d.id.slice(0,6)))+
+          " / "+
+          Number(d.data().points||0)
+          .toLocaleString()+"pt";
 
-          line.textContent=
-            (i+1)+"位 "+
-            (d.id===user.uid
-              ?"あなた"
-              :"参加者 "+d.id.slice(0,6))+
-            " / "+
-            d.data().points.toLocaleString()+"pt";
+        output.append(line);
 
-          el("ranking").append(line);
-        });
-      },
-      err
-    )
+      });
+
+    }
   );
+
 }
 
 function drawChoices(){

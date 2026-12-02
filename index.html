@@ -594,19 +594,71 @@ function showError(e){
       "メールアドレスかパスワードが違います。"
   };
 
-  el("message").textContent=
-    errors[e.code]||e.message;
-}
+  el("register").onclick=async()=>{
+  const name=el("registerNickname").value.trim();
 
-el("register").onclick=async()=>{
+  if(
+    name.length<2 ||
+    name.length>20 ||
+    name.includes("/") ||
+    name==="." ||
+    name===".." ||
+    /^__.*__$/.test(name)
+  ){
+    alert("ニックネームを2〜20文字で入力してください");
+    return;
+  }
+
+  el("register").disabled=true;
+
+  let accountCreated=false;
+
   try{
-    await createUserWithEmailAndPassword(
+    const result=await createUserWithEmailAndPassword(
       auth,
       el("email").value.trim(),
       el("password").value
     );
+
+    accountCreated=true;
+
+    const uid=result.user.uid;
+    const profile=doc(db,"profiles",uid);
+    const nickname=doc(db,"nicknames",name);
+
+    await runTransaction(db,async t=>{
+      const n=await t.get(nickname);
+      const p=await t.get(profile);
+
+      if(n.exists() && n.data().uid!==uid){
+        throw Error("このニックネームは既に使われています");
+      }
+
+      if(p.exists()){
+        throw Error("ニックネーム登録済みです");
+      }
+
+      t.set(nickname,{uid:uid});
+      t.set(profile,{nickname:name});
+    });
+
+    el("registerNickname").value="";
+
+    alert("新規会員登録完了！");
+
+    location.reload();
+
   }catch(e){
-    showError(e);
+    if(accountCreated){
+      alert(
+        e.message+
+        "\nアカウントは作成済みです。ニックネーム設定から名前を登録してください。"
+      );
+    }else{
+      showError(e);
+    }
+  }finally{
+    el("register").disabled=false;
   }
 };
 

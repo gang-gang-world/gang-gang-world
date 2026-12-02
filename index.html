@@ -6253,5 +6253,190 @@ button.onclick = async () => {
 
 setInterval(renderBonus,30000);
 
-</script></body>
+</script>
+
+<script type="module">
+import {
+  getAuth,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+  getFirestore,
+  collection,
+  getDocs
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const auth = getAuth();
+const db = getFirestore();
+
+const target = document.getElementById("transferTo");
+const oldSearch = document.getElementById("searchNickname");
+
+const panel = document.createElement("div");
+
+panel.innerHTML = `
+  <p style="color:#f5cf65;font-weight:bold;">
+    送信相手のニックネーム
+  </p>
+
+  <button id="ggwLoadPlayers">
+    👥 プレイヤー一覧を取得・更新
+  </button>
+
+  <select id="ggwPlayerSelect">
+    <option value="">一覧を取得してください</option>
+  </select>
+
+  <p id="ggwPlayerMessage"></p>
+`;
+
+oldSearch.parentElement.style.display = "none";
+target.before(panel);
+target.style.display = "none";
+
+const select = document.getElementById("ggwPlayerSelect");
+const refresh = document.getElementById("ggwLoadPlayers");
+const message = document.getElementById("ggwPlayerMessage");
+
+let loading = false;
+let version = 0;
+
+async function loadPlayers() {
+
+  const user = auth.currentUser;
+
+  if (!user || loading) return;
+
+  const currentVersion = version;
+
+  loading = true;
+  refresh.disabled = true;
+  select.disabled = true;
+
+  target.value = "";
+
+  select.replaceChildren(
+    new Option("取得中...", "")
+  );
+
+  message.textContent = "";
+
+  try {
+
+    const snap = await getDocs(
+      collection(db, "profiles")
+    );
+
+    if (
+      version !== currentVersion ||
+      auth.currentUser?.uid !== user.uid
+    ) return;
+
+    const players = snap.docs
+      .map(d => ({
+        uid: d.id,
+        name: d.data().nickname
+      }))
+      .filter(p =>
+        p.uid !== user.uid &&
+        typeof p.name === "string" &&
+        p.name.trim()
+      )
+      .sort((a,b) =>
+        a.name.localeCompare(b.name,"ja")
+      );
+
+    select.replaceChildren(
+      new Option("プレイヤーを選択してください", "")
+    );
+
+    players.forEach(p => {
+      select.add(
+        new Option(p.name, p.uid)
+      );
+    });
+
+    message.textContent =
+      players.length + "人のプレイヤーを取得しました";
+
+  } catch(e) {
+
+    if (version !== currentVersion) return;
+
+    select.replaceChildren(
+      new Option("取得に失敗しました", "")
+    );
+
+    message.textContent =
+      "取得エラー：" + e.message;
+
+  } finally {
+
+    if (version === currentVersion) {
+      loading = false;
+      refresh.disabled = false;
+      select.disabled = false;
+    }
+
+  }
+
+}
+
+refresh.onclick = loadPlayers;
+
+select.onchange = () => {
+
+  target.value = select.value;
+
+  message.textContent = select.value
+    ? "✅ " +
+      select.options[select.selectedIndex].text +
+      " さんを選択しました"
+    : "送信相手を選択してください";
+
+};
+
+onAuthStateChanged(auth, user => {
+
+  version++;
+  loading = false;
+
+  target.value = "";
+
+  select.replaceChildren(
+    new Option("一覧を取得してください", "")
+  );
+
+  message.textContent = "";
+  refresh.disabled = !user;
+  select.disabled = !user;
+
+});
+
+const transferMessage =
+  document.getElementById("transferMessage");
+
+new MutationObserver(() => {
+
+  if (
+    transferMessage.textContent.includes("送信完了")
+  ) {
+
+    select.value = "";
+    target.value = "";
+
+    message.textContent =
+      "次の送信相手を選択できます";
+
+  }
+
+}).observe(transferMessage, {
+  childList: true,
+  subtree: true,
+  characterData: true
+});
+
+</script>
+</body>
 </html>

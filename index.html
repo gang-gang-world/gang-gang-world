@@ -594,7 +594,11 @@ function showError(e){
       "メールアドレスかパスワードが違います。"
   };
 
-  el("register").onclick=async()=>{
+    el("message").textContent=
+    errors[e.code]||e.message;
+}
+
+el("register").onclick=async()=>{
   const name=el("registerNickname").value.trim();
 
   if(

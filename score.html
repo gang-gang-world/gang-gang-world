@@ -3108,4 +3108,319 @@ renderSchedule();
 })();
 </script>
 
+<script>
+(()=>{
+ const oldStart=startEvent;
+ const oldGenerate=generateSchedule;
+
+ const selected=new Set();
+
+ const box=document.createElement("div");
+
+ box.style.cssText=
+ "padding:16px;margin:12px 0;border:2px solid #d4af37;border-radius:14px;background:#171717";
+
+ box.innerHTML=`
+ <h3 style="color:#e5c76b">
+ 最大人数組・固定選手設定
+ </h3>
+ <p style="font-size:13px">
+ チェックした選手は少人数組に入りません。
+ </p>
+ <div id="fixedPlayerList"></div>
+ <div id="fixedPlayerInfo"
+ style="color:#e5c76b;margin-top:12px">
+ </div>
+ `;
+
+ $("playerNames").after(box);
+
+ function getNames(){
+  return $("playerNames").value
+   .split("\n")
+   .map(x=>x.split(",")[0].trim())
+   .filter(Boolean);
+ }
+
+ function getSizes(n,b){
+  const g=Math.ceil(n/b);
+
+  return Array.from(
+   {length:g},
+   (_,i)=>Math.floor(n/g)+(i<n%g?1:0)
+  );
+ }
+
+ function updateFixed(){
+
+  const names=getNames();
+  const b=Number($("boatCount").value);
+
+  const list=$("fixedPlayerList");
+
+  list.replaceChildren();
+
+  [...selected].forEach(name=>{
+   if(!names.includes(name)){
+    selected.delete(name);
+   }
+  });
+
+  names.forEach(name=>{
+
+   const label=document.createElement("label");
+
+   label.style.cssText=
+   "display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid #444";
+
+   const check=document.createElement("input");
+
+   check.type="checkbox";
+   check.checked=selected.has(name);
+   check.style.width="22px";
+   check.style.height="22px";
+
+   check.onchange=()=>{
+    if(check.checked){
+     selected.add(name);
+    }else{
+     selected.delete(name);
+    }
+
+    updateFixed();
+   };
+
+   label.append(
+    check,
+    document.createTextNode(name)
+   );
+
+   list.append(label);
+
+  });
+
+  if(!names.length||!b)return;
+
+  const sizes=getSizes(names.length,b);
+  const max=Math.max(...sizes);
+
+  const capacity=sizes
+   .filter(x=>x===max)
+   .reduce((a,b)=>a+b,0);
+
+  $("fixedPlayerInfo").textContent=
+   "組分け："+sizes.join("・")+
+   " ｜ 固定選手："+selected.size+
+   " / "+capacity+"人";
+ }
+
+ $("playerNames").addEventListener(
+  "input",updateFixed
+ );
+
+ $("boatCount").addEventListener(
+  "change",updateFixed
+ );
+
+ startEvent=function(){
+
+  const names=getNames();
+  const b=Number($("boatCount").value);
+
+  if(selected.size&&
+     $("raceStyle").value==="normal"&&
+     names.length>=b){
+
+   const sizes=getSizes(names.length,b);
+   const max=Math.max(...sizes);
+
+   const capacity=sizes
+    .filter(x=>x===max)
+    .reduce((a,b)=>a+b,0);
+
+   if(selected.size>capacity){
+    return alert(
+     "固定選手は最大"+capacity+"人までです"
+    );
+   }
+  }
+
+  oldStart();
+ };
+
+ generateSchedule=function(){
+
+  if($("raceStyle").value!=="normal"||
+     !selected.size){
+
+   data.fixedPlayers=[];
+   return oldGenerate();
+  }
+
+  data.rotation=false;
+  data.raceStyle="normal";
+  data.fixedPlayers=[...selected];
+
+  const n=data.players.length;
+  const b=data.boats;
+
+  const sizes=getSizes(n,b);
+  const max=Math.max(...sizes);
+
+  const ids=data.players.map(p=>p.id);
+
+  const fixed=data.players
+   .filter(p=>selected.has(p.name))
+   .map(p=>p.id);
+
+  const others=ids.filter(
+   id=>!fixed.includes(id)
+  );
+
+  let best=null;
+  let bestCost=Infinity;
+
+  for(let attempt=0;attempt<800;attempt++){
+
+   const laneUsed={};
+   const pairUsed={};
+   const smallUsed={};
+   const races=[];
+
+   ids.forEach(id=>{
+    laneUsed[id]=Array(b).fill(0);
+    smallUsed[id]=0;
+   });
+
+   let cost=0;
+
+   for(let r=1;r<=data.rounds;r++){
+
+    const roundSizes=shuffle(sizes);
+
+    const groups=roundSizes.map(size=>({
+     size,
+     members:[]
+    }));
+
+    const smallCount=roundSizes
+     .filter(size=>size<max)
+     .reduce((a,b)=>a+b,0);
+
+    const smallPool=shuffle(others);
+
+    smallPool.sort((a,b)=>
+     smallUsed[a]-smallUsed[b]
+    );
+
+    const smallMembers=smallPool
+     .slice(0,smallCount);
+
+    const largeMembers=shuffle(
+     ids.filter(id=>!smallMembers.includes(id))
+    );
+
+    groups.forEach(g=>{
+
+     if(g.size<max){
+
+      g.members=smallMembers.splice(0,g.size);
+
+      g.members.forEach(id=>{
+       cost+=smallUsed[id]*30;
+       smallUsed[id]++;
+      });
+
+     }else{
+
+      g.members=largeMembers.splice(0,g.size);
+
+     }
+
+    });
+
+    groups.forEach((g,index)=>{
+
+     const lanes=Array(b).fill(null);
+
+     shuffle(g.members).forEach(id=>{
+
+      const free=shuffle(
+       Array.from(
+        {length:g.size},
+        (_,i)=>i
+       )
+      ).filter(i=>lanes[i]===null);
+
+      free.sort((a,c)=>
+       laneUsed[id][a]-laneUsed[id][c]
+      );
+
+      const lane=free[0];
+
+      lanes[lane]=id;
+
+      cost+=laneUsed[id][lane]*150;
+
+      laneUsed[id][lane]++;
+
+     });
+
+     for(let i=0;i<g.members.length;i++){
+      for(let j=i+1;j<g.members.length;j++){
+
+       const key=[
+        g.members[i],
+        g.members[j]
+       ].sort((a,b)=>a-b).join("-");
+
+       const count=pairUsed[key]||0;
+
+       cost+=count*count*3;
+
+       pairUsed[key]=count+1;
+
+      }
+     }
+
+     races.push({
+
+      id:"q-"+r+"-"+index,
+      name:r+"R-"+String.fromCharCode(65+index),
+      round:r,
+      stage:"qual",
+      lanes,
+      results:null
+
+     });
+
+    });
+
+   }
+
+   if(cost<bestCost){
+
+    bestCost=cost;
+    best=races;
+
+   }
+
+  }
+
+  data.races=best;
+
+ };
+
+ (data.fixedPlayers||[]).forEach(
+  name=>selected.add(name)
+ );
+
+ document.querySelector(".subtitle")
+  .textContent="SCORE SYSTEM VER.2.6";
+
+ updateFixed();
+
+})();
+</script>
+
 </html>

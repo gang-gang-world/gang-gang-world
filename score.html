@@ -2259,4 +2259,283 @@ renderSchedule();
 })();
 </script>
 
+<script>
+scheduleImage = function(){
+
+ if(!data.races.length){
+  return alert("出走表がありません");
+ }
+
+ const rounds=[...new Set(
+  data.races.map(r=>r.round)
+ )].sort((a,b)=>a-b);
+
+ const groups=Math.max(...rounds.map(round=>
+  data.races.filter(r=>r.round===round).length
+ ));
+
+ const boats=Math.max(...data.races.map(r=>r.lanes.length));
+
+ const cols=groups<=3?2:1;
+ const cardW=100+groups*440;
+ const gap=36;
+ const margin=30;
+ const rowH=80;
+ const headH=90;
+ const cardH=headH+boats*rowH+12;
+
+ const width=margin*2+cols*cardW+(cols-1)*gap;
+
+ const height=310+
+  Math.ceil(rounds.length/cols)*(cardH+gap)+70;
+
+ if(width*height>16000000||height>16000){
+  return alert("画像が大きすぎます");
+ }
+
+ const canvas=document.createElement("canvas");
+ canvas.width=width;
+ canvas.height=height;
+
+ const ctx=canvas.getContext("2d");
+
+ const gold=ctx.createLinearGradient(0,0,width,0);
+ gold.addColorStop(0,"#b68a38");
+ gold.addColorStop(0.5,"#ffe7a0");
+ gold.addColorStop(1,"#b68a38");
+
+ const colors=[
+  "#ffffff",
+  "#222222",
+  "#dc2638",
+  "#2158bd",
+  "#f4ce20",
+  "#138447"
+ ];
+
+ ctx.fillStyle="#111827";
+ ctx.fillRect(0,0,width,height);
+
+ function text(value,x,y,size,color,maxWidth){
+
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  ctx.font="bold "+size+"px sans-serif";
+  ctx.fillStyle=color;
+
+  if(maxWidth){
+   ctx.fillText(String(value),x,y,maxWidth);
+  }else{
+   ctx.fillText(String(value),x,y);
+  }
+ }
+
+ text(
+  "GGW "+data.event.replace(/^GGW\s*/,""),
+  width/2,85,86,gold,width-100
+ );
+
+ const groupNames=Array.from(
+  {length:groups},
+  (_,i)=>String.fromCharCode(65+i)
+ ).join(" / ");
+
+ text(
+  "出走表  ｜  全"+rounds.length+"R・"+groupNames+"組",
+  width/2,170,48,"#ffffff",width-80
+ );
+
+ text(
+  "参加選手 "+data.players.length+"名  ｜  "+boats+"コース制",
+  width/2,235,36,"#b8c4d6"
+ );
+
+ rounds.forEach((round,index)=>{
+
+  const races=data.races.filter(r=>r.round===round);
+
+  const x=margin+(index%cols)*(cardW+gap);
+
+  const y=290+
+   Math.floor(index/cols)*(cardH+gap);
+
+  const laneW=100;
+  const nameW=(cardW-laneW)/groups;
+
+  ctx.save();
+
+  ctx.beginPath();
+  ctx.roundRect(x,y,cardW,cardH,20);
+  ctx.clip();
+
+  ctx.fillStyle="#ffffff";
+  ctx.fillRect(x,y,cardW,cardH);
+
+  ctx.fillStyle="#243249";
+  ctx.fillRect(x,y,cardW,headH);
+
+  text(
+   round+"R",
+   x+laneW/2,y+headH/2,
+   45,gold
+  );
+
+  for(let g=0;g<groups;g++){
+
+   text(
+    String.fromCharCode(65+g)+"組",
+    x+laneW+nameW*(g+0.5),
+    y+headH/2,
+    43,"#ffffff"
+   );
+  }
+
+  for(let lane=0;lane<boats;lane++){
+
+   const rowY=y+headH+lane*rowH;
+
+   ctx.fillStyle=lane%2===0?
+    "#ffffff":"#d9e1ed";
+
+   ctx.fillRect(x,rowY,cardW,rowH);
+
+   ctx.fillStyle=colors[lane];
+
+   ctx.fillRect(
+    x,rowY,laneW,rowH
+   );
+
+   text(
+    lane+1,
+    x+laneW/2,
+    rowY+rowH/2,
+    46,
+    [0,4].includes(lane)?
+     "#111827":"#ffffff"
+   );
+
+   for(let g=0;g<groups;g++){
+
+    const race=races[g];
+
+    const id=race?
+     race.lanes[lane]:null;
+
+    const p=id==null?
+     null:player(id);
+
+    const cellX=x+laneW+g*nameW;
+
+    text(
+     p?p.name:"―",
+     cellX+nameW/2,
+     rowY+rowH/2,
+     43,
+     "#111827",
+     nameW-22
+    );
+
+    ctx.fillStyle="#edf0f5";
+
+    ctx.fillRect(
+     cellX,rowY,4,rowH
+    );
+   }
+
+   ctx.fillStyle="#edf0f5";
+
+   ctx.fillRect(
+    x,rowY+rowH-3,cardW,3
+   );
+  }
+
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.roundRect(x,y,cardW,cardH,20);
+
+  ctx.strokeStyle=gold;
+  ctx.lineWidth=5;
+  ctx.stroke();
+ });
+
+ // 重複チェック
+ let duplicatePlayers=0;
+ let duplicateLanes=0;
+ let totalSlots=0;
+
+ const used=new Set();
+
+ rounds.forEach(round=>{
+
+  const seen=new Set();
+
+  data.races
+   .filter(r=>r.round===round)
+   .forEach(r=>{
+
+    r.lanes.forEach((id,lane)=>{
+
+     if(id==null)return;
+
+     totalSlots++;
+
+     if(seen.has(id)){
+      duplicatePlayers++;
+     }
+
+     seen.add(id);
+
+     const key=id+"-"+lane;
+
+     if(used.has(key)){
+      duplicateLanes++;
+     }
+
+     used.add(key);
+    });
+   });
+ });
+
+ const checkText=
+  "全"+totalSlots+"枠チェック済み"+
+  "  ｜  同一R重複 "+
+  duplicatePlayers+"件"+
+  "  ｜  コース重複 "+
+  duplicateLanes+"件";
+
+ text(
+  checkText,
+  width/2,height-45,
+  32,gold,width-60
+ );
+
+ canvas.toBlob(blob=>{
+
+  if(!blob){
+   return alert("画像保存に失敗しました");
+  }
+
+  const url=URL.createObjectURL(blob);
+
+  const a=document.createElement("a");
+
+  a.href=url;
+  a.download="GGW-"+data.event+"-出走表.png";
+
+  document.body.append(a);
+  a.click();
+  a.remove();
+
+  setTimeout(()=>{
+   URL.revokeObjectURL(url);
+  },30000);
+
+ },"image/png");
+};
+
+document.querySelector(".subtitle").textContent=
+ "SCORE SYSTEM VER.2.2";
+</script>
+
 </html>

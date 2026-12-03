@@ -2865,4 +2865,247 @@ renderSchedule();
 })();
 </script>
 
+<script>
+(()=>{
+ const previousStart=startEvent;
+ const previousGenerate=generateSchedule;
+ const previousRender=renderSchedule;
+
+ const box=document.createElement("div");
+
+ box.style.cssText=
+ "padding:16px;margin:12px 0;border:2px solid #d4af37;border-radius:14px;background:#171717";
+
+ box.innerHTML=`
+ <label style="color:#e5c76b;font-weight:bold">
+ 出走方式
+ </label>
+
+ <select id="raceStyle" style="width:100%;margin:10px 0">
+ <option value="normal">通常出走（全員出走）</option>
+ <option value="rotation">自動交代出走（余りは休み）</option>
+ </select>
+
+ <div id="raceStyleInfo"
+ style="color:#ffffff;line-height:1.8">
+ </div>
+ `;
+
+ $("roundCount").after(box);
+
+ $("raceStyle").value=
+ data.rotation?"rotation":"normal";
+
+ function preview(){
+
+  const n=$("playerNames").value
+   .split("\n")
+   .filter(x=>x.trim()).length;
+
+  const b=Number($("boatCount").value);
+
+  if(!b||n<b){
+   $("raceStyleInfo").textContent=
+    "参加選手を入力してください";
+   return;
+  }
+
+  const rotation=
+   $("raceStyle").value==="rotation";
+
+  const groups=rotation
+   ?Math.floor(n/b)
+   :Math.ceil(n/b);
+
+  const sizes=Array.from(
+   {length:groups},
+   (_,i)=>rotation
+    ?b
+    :Math.floor(n/groups)+(i<n%groups?1:0)
+  );
+
+  const rest=rotation?n%b:0;
+
+  $("raceStyleInfo").textContent=
+   "参加人数："+n+"人"+
+   " ｜ 組分け："+sizes.join("・")+
+   " ｜ 休み："+rest+"人";
+ }
+
+ $("raceStyle").addEventListener("change",preview);
+ $("playerNames").addEventListener("input",preview);
+ $("boatCount").addEventListener("change",preview);
+
+ startEvent=function(){
+
+  if($("raceStyle").value==="rotation"){
+   return previousStart();
+  }
+
+  const rounds=$("roundCount").value;
+  const input=$("roundCount");
+
+  const descriptor=Object.getOwnPropertyDescriptor(
+   HTMLInputElement.prototype,"value"
+  );
+
+  if(input instanceof HTMLInputElement&&descriptor){
+
+   Object.defineProperty(input,"value",{
+    configurable:true,
+    get(){return rounds},
+    set(v){}
+   });
+
+   try{
+    previousStart();
+   }finally{
+    delete input.value;
+   }
+
+  }else{
+   previousStart();
+  }
+ };
+
+ generateSchedule=function(){
+
+  if($("raceStyle").value==="rotation"){
+
+   data.raceStyle="rotation";
+   previousGenerate();
+   return;
+  }
+
+  data.raceStyle="normal";
+  data.rotation=false;
+
+  const n=data.players.length;
+  const b=data.boats;
+  const groupCount=Math.ceil(n/b);
+  const ids=data.players.map(p=>p.id);
+
+  const sizes=Array.from(
+   {length:groupCount},
+   (_,i)=>Math.floor(n/groupCount)
+    +(i<n%groupCount?1:0)
+  );
+
+  let best=null;
+  let bestCost=Infinity;
+
+  for(let attempt=0;attempt<600;attempt++){
+
+   const laneUsed={};
+   const pairUsed={};
+   const races=[];
+
+   ids.forEach(id=>{
+    laneUsed[id]=Array(b).fill(0);
+   });
+
+   let cost=0;
+
+   for(let r=1;r<=data.rounds;r++){
+
+    const pool=shuffle(ids);
+    const roundSizes=shuffle(sizes);
+
+    for(let g=0;g<groupCount;g++){
+
+     const members=pool.splice(0,roundSizes[g]);
+     const lanes=Array(b).fill(null);
+
+     shuffle(members).forEach(id=>{
+
+      const free=shuffle(
+       Array.from(
+        {length:members.length},
+        (_,i)=>i
+       )
+      ).filter(i=>lanes[i]===null);
+
+      free.sort((a,c)=>
+       laneUsed[id][a]-laneUsed[id][c]
+      );
+
+      const lane=free[0];
+
+      lanes[lane]=id;
+
+      cost+=laneUsed[id][lane]*100;
+      laneUsed[id][lane]++;
+
+     });
+
+     for(let i=0;i<members.length;i++){
+      for(let j=i+1;j<members.length;j++){
+
+       const key=[members[i],members[j]]
+        .sort((a,b)=>a-b).join("-");
+
+       const count=pairUsed[key]||0;
+
+       cost+=count*count*3;
+       pairUsed[key]=count+1;
+
+      }
+     }
+
+     races.push({
+
+      id:"q-"+r+"-"+g,
+      name:r+"R-"+String.fromCharCode(65+g),
+      round:r,
+      stage:"qual",
+      lanes,
+      results:null
+
+     });
+
+    }
+   }
+
+   if(cost<bestCost){
+    bestCost=cost;
+    best=races;
+   }
+
+  }
+
+  data.races=best;
+
+ };
+
+ renderSchedule=function(){
+
+  previousRender();
+
+  const list=$("scheduleList");
+
+  if(!data.players.length)return;
+
+  const notice=document.createElement("div");
+
+  notice.style.cssText=
+   "grid-column:1/-1;padding:12px;border:1px solid #d4af37;border-radius:10px;margin-bottom:10px;color:#e5c76b";
+
+  notice.textContent=
+   data.rotation
+    ?"🔄 自動交代出走"
+    :"🏁 通常出走・全員参加";
+
+  list.prepend(notice);
+
+ };
+
+ document.querySelector(".subtitle")
+  .textContent="SCORE SYSTEM VER.2.5";
+
+ preview();
+ renderSchedule();
+
+})();
+</script>
+
 </html>

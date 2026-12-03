@@ -2591,4 +2591,278 @@ renderSchedule=function(){
 renderSchedule();
 </script>
 
+<script>
+(()=>{
+ const oldStart=startEvent;
+ const oldRender=renderSchedule;
+
+ // 以前の交代出走チェックを非表示
+ const oldToggle=$("rotationMode");
+
+ if(oldToggle){
+  oldToggle.checked=false;
+  oldToggle.closest("label").style.display="none";
+ }
+
+ const info=document.createElement("div");
+
+ info.style.cssText=
+ "padding:14px;margin:12px 0;border:1px solid #d4af37;border-radius:12px;color:#e5c76b";
+
+ info.textContent=
+ "自動交代出走 ON｜余り人数を自動判定";
+
+ $("roundCount").after(info);
+
+ function gcd(a,b){
+  return b?gcd(b,a%b):a;
+ }
+
+ function updateInfo(){
+
+  const n=$("playerNames").value
+   .split("\n").filter(x=>x.trim()).length;
+
+  const b=Number($("boatCount").value);
+
+  if(!b||n<b)return;
+
+  const groups=Math.floor(n/b);
+  const rest=n%b;
+
+  info.textContent=
+   "参加 "+n+"人 ｜ "+groups+"組 ｜ "+
+   (rest?"毎R "+rest+"人休み":"全員出走");
+ }
+
+ $("playerNames").addEventListener("input",updateInfo);
+ $("boatCount").addEventListener("change",updateInfo);
+
+ startEvent=function(){
+
+  if(oldToggle)oldToggle.checked=false;
+
+  const n=$("playerNames").value
+   .split("\n").filter(x=>x.trim()).length;
+
+  const b=Number($("boatCount").value);
+  const r=Number($("roundCount").value);
+
+  if(n>=b&&b>0&&n%b!==0){
+
+   const cycle=n/gcd(n,n%b);
+   const next=Math.ceil(r/cycle)*cycle;
+
+   if(next<=30&&next-r<=1){
+    $("roundCount").value=String(next);
+   }
+  }
+
+  oldStart();
+ };
+
+ generateSchedule=function(){
+
+  const n=data.players.length;
+  const b=data.boats;
+  const groups=Math.floor(n/b);
+  const activeCount=groups*b;
+  const rest=n-activeCount;
+
+  data.rotation=rest>0;
+
+  let best=null;
+  let bestCost=Infinity;
+
+  const ids=data.players.map(p=>p.id);
+
+  for(let attempt=0;attempt<600;attempt++){
+
+   const order=shuffle(ids);
+   const laneUsed={};
+   const pairUsed={};
+   const races=[];
+
+   ids.forEach(id=>{
+    laneUsed[id]=Array(b).fill(0);
+   });
+
+   const shifts=shuffle(
+    Array.from({length:b},(_,i)=>i+1)
+   );
+
+   const roundOrder=shuffle([0,1,2,3,4,5,6]);
+
+   let cost=0;
+
+   for(let r=0;r<data.rounds;r++){
+
+    let raceGroups=[];
+
+    // 14人・6艇・7Rは全コース1回を保証
+    if(n===14&&b===6&&data.rounds===7){
+
+     const A=[];
+     const B=[];
+
+     shifts.forEach(s=>{
+
+      const index=((roundOrder[r]+s)%7)*2;
+
+      const pair=shuffle(
+       order.slice(index,index+2)
+      );
+
+      A.push(pair[0]);
+      B.push(pair[1]);
+
+     });
+
+     raceGroups=[A,B];
+
+    }else{
+
+     // 出走回数を均等にする交代方式
+     const active=Array.from(
+      {length:activeCount},
+      (_,i)=>order[(r*activeCount+i)%n]
+     );
+
+     const pool=shuffle(active);
+
+     for(let g=0;g<groups;g++){
+
+      const members=pool.splice(0,b);
+      const lanes=Array(b).fill(null);
+
+      shuffle(members).forEach(id=>{
+
+       const free=shuffle(
+        Array.from({length:b},(_,i)=>i)
+       ).filter(i=>lanes[i]===null);
+
+       free.sort((a,c)=>
+        laneUsed[id][a]-laneUsed[id][c]
+       );
+
+       lanes[free[0]]=id;
+
+      });
+
+      raceGroups.push(lanes);
+     }
+    }
+
+    raceGroups.forEach((lanes,g)=>{
+
+     lanes.forEach((id,lane)=>{
+
+      cost+=laneUsed[id][lane]*100;
+      laneUsed[id][lane]++;
+
+     });
+
+     for(let i=0;i<lanes.length;i++){
+
+      for(let j=i+1;j<lanes.length;j++){
+
+       const key=[lanes[i],lanes[j]]
+        .sort((a,b)=>a-b).join("-");
+
+       const count=pairUsed[key]||0;
+
+       cost+=count*count*3;
+       pairUsed[key]=count+1;
+
+      }
+     }
+
+     races.push({
+
+      id:"q-"+(r+1)+"-"+g,
+      name:(r+1)+"R-"+String.fromCharCode(65+g),
+      round:r+1,
+      stage:"qual",
+      lanes,
+      results:null
+
+     });
+
+    });
+   }
+
+   if(cost<bestCost){
+
+    bestCost=cost;
+    best=races;
+
+   }
+  }
+
+  data.races=best;
+ };
+
+ renderSchedule=function(){
+
+  // 旧バージョンの休み一覧を無効化
+  const rotation=data.rotation;
+  data.rotation=false;
+
+  try{
+   oldRender();
+  }finally{
+   data.rotation=rotation;
+  }
+
+  if(!data.rotation)return;
+
+  const list=$("scheduleList");
+
+  const box=document.createElement("div");
+
+  box.style.cssText=
+   "grid-column:1/-1;padding:16px;border:2px solid #d4af37;border-radius:14px;background:#171717;margin-bottom:12px";
+
+  const title=document.createElement("h3");
+
+  title.textContent="🔄 自動交代出走・休み一覧";
+  title.style.color="#e5c76b";
+
+  box.append(title);
+
+  for(let r=1;r<=data.rounds;r++){
+
+   const active=new Set(
+    data.races.filter(x=>x.round===r)
+     .flatMap(x=>x.lanes)
+   );
+
+   const names=data.players
+    .filter(p=>!active.has(p.id))
+    .map(p=>p.name);
+
+   const line=document.createElement("div");
+
+   line.style.cssText=
+    "padding:12px 0;border-bottom:1px solid #444";
+
+   line.textContent=
+    r+"R 休み："+
+    (names.length?names.join(" ／ "):"なし");
+
+   box.append(line);
+  }
+
+  list.prepend(box);
+ };
+
+ document.querySelector(".subtitle")
+  .textContent="SCORE SYSTEM VER.2.4";
+
+ updateInfo();
+ renderSchedule();
+
+})();
+</script>
+
 </html>

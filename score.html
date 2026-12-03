@@ -3422,5 +3422,199 @@ renderSchedule();
 
 })();
 </script>
+<script>
+(function(){
 
+ scheduleImage = function(){
+
+  if(!data.races.length){
+   return alert("出走表がありません");
+  }
+
+  try{
+
+   const rounds=[...new Set(
+    data.races.map(r=>r.round)
+   )].sort((a,b)=>a-b);
+
+   const groups=Math.max(...rounds.map(r=>
+    data.races.filter(x=>x.round===r).length
+   ));
+
+   const boats=Math.max(
+    ...data.races.map(r=>r.lanes.length)
+   );
+
+   const cols=groups<=3?2:1;
+   const cardW=100+groups*440;
+   const cardH=100+boats*80;
+   const gap=30;
+
+   const width=60+cols*cardW+(cols-1)*gap;
+   const height=320+
+    Math.ceil(rounds.length/cols)*(cardH+gap);
+
+   const scale=Math.min(
+    1,
+    Math.sqrt(3800000/(width*height)),
+    4096/width,
+    4096/height
+   );
+
+   const canvas=document.createElement("canvas");
+
+   canvas.width=Math.floor(width*scale);
+   canvas.height=Math.floor(height*scale);
+
+   const ctx=canvas.getContext("2d");
+
+   if(!ctx)throw Error("画像作成エラー");
+
+   ctx.scale(scale,scale);
+
+   const gold=ctx.createLinearGradient(0,0,width,0);
+   gold.addColorStop(0,"#b68a38");
+   gold.addColorStop(0.5,"#ffe7a0");
+   gold.addColorStop(1,"#b68a38");
+
+   ctx.fillStyle="#080c14";
+   ctx.fillRect(0,0,width,height);
+
+   function text(t,x,y,size,color,max){
+    ctx.font="bold "+size+"px sans-serif";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.fillStyle=color;
+    ctx.fillText(String(t),x,y,max||width);
+   }
+
+   ctx.fillStyle=gold;
+   ctx.fillRect(0,0,width,14);
+
+   text("GANG GANG WORLD",
+    width/2,65,54,gold,width-60);
+
+   text(data.event,
+    width/2,145,76,gold,width-60);
+
+   text("公式出走表 ｜ 全"+rounds.length+"R",
+    width/2,215,42,"#ffffff");
+
+   const colors=[
+    "#ffffff","#111111","#dc2638",
+    "#2158bd","#f4ce20","#138447"
+   ];
+
+   rounds.forEach((round,index)=>{
+
+    const races=data.races.filter(
+     r=>r.round===round
+    );
+
+    const x=30+(index%cols)*(cardW+gap);
+    const y=270+
+     Math.floor(index/cols)*(cardH+gap);
+
+    const nameW=(cardW-100)/groups;
+
+    ctx.fillStyle="#243249";
+    ctx.fillRect(x,y,cardW,100);
+
+    text(round+"R",
+     x+50,y+50,40,gold,90);
+
+    for(let g=0;g<groups;g++){
+
+     text(String.fromCharCode(65+g)+"組",
+      x+100+nameW*(g+0.5),
+      y+50,42,"#ffffff",nameW-20);
+    }
+
+    for(let lane=0;lane<boats;lane++){
+
+     const yy=y+100+lane*80;
+
+     ctx.fillStyle=lane%2?
+      "#d9e1ed":"#ffffff";
+
+     ctx.fillRect(x,yy,cardW,80);
+
+     ctx.fillStyle=colors[lane];
+     ctx.fillRect(x,yy,100,80);
+
+     text(lane+1,x+50,yy+40,44,
+      [0,4].includes(lane)?
+       "#111111":"#ffffff");
+
+     for(let g=0;g<groups;g++){
+
+      const id=races[g]?.lanes[lane];
+      const p=id==null?null:player(id);
+
+      text(p?p.name:"―",
+       x+100+nameW*(g+0.5),
+       yy+40,40,"#111827",nameW-20);
+     }
+    }
+
+    ctx.strokeStyle=gold;
+    ctx.lineWidth=5;
+    ctx.strokeRect(x,y,cardW,cardH);
+
+   });
+
+   const url=canvas.toDataURL("image/png");
+
+   if(!url||url==="data:,"){
+    throw Error("画像変換失敗");
+   }
+
+   const old=document.getElementById("ggwImagePreview");
+   if(old)old.remove();
+
+   const overlay=document.createElement("div");
+   overlay.id="ggwImagePreview";
+
+   overlay.style.cssText=
+    "position:fixed;inset:0;z-index:99999;"+
+    "background:#080c14;overflow:auto;padding:15px;";
+
+   const close=document.createElement("button");
+   close.textContent="✕ 閉じる";
+   close.onclick=()=>overlay.remove();
+
+   const guide=document.createElement("p");
+   guide.textContent=
+    "画像を長押しして写真に保存してください。";
+   guide.style.cssText=
+    "color:#edc66b;text-align:center;font-weight:bold;";
+
+   const img=document.createElement("img");
+   img.src=url;
+   img.style.cssText=
+    "width:100%;height:auto;display:block;";
+
+   const link=document.createElement("a");
+   link.href=url;
+   link.download="GGW-出走表.png";
+   link.textContent="画像をダウンロード";
+   link.style.cssText=
+    "display:block;background:#edc66b;"+
+    "color:#111;padding:15px;text-align:center;"+
+    "border-radius:10px;margin:10px 0;";
+
+   overlay.append(close,guide,link,img);
+   document.body.append(overlay);
+
+  }catch(e){
+   alert("画像作成に失敗しました："+e.message);
+  }
+
+ };
+
+ document.querySelector(".subtitle").textContent=
+  "SCORE SYSTEM VER.2.7";
+
+})();
+</script>
 </html>

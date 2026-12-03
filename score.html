@@ -1,1 +1,607 @@
 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GGW 得点率集計</title>
+<style>
+*{box-sizing:border-box}
+body{
+ background:#090d16;
+ color:#fff;
+ font-family:Arial,sans-serif;
+ margin:0;
+ padding:14px;
+}
+main{max-width:800px;margin:auto}
+h1{color:#f5ce65;text-align:center;font-size:25px}
+.subtitle{text-align:center;color:#aab2c5;font-size:12px;letter-spacing:3px}
+section{
+ background:#151c29;
+ border:1px solid #303b4e;
+ border-radius:14px;
+ padding:15px;
+ margin:16px 0;
+}
+h2{font-size:18px;color:#f5ce65;margin-top:0}
+input,select,textarea,button{
+ font-size:16px;
+ border-radius:8px;
+ padding:12px;
+}
+input,select,textarea{
+ background:#090d16;
+ color:white;
+ border:1px solid #414b60;
+ width:100%;
+ margin:5px 0;
+}
+button{
+ background:linear-gradient(135deg,#ffe29a,#c99727);
+ color:#111;
+ font-weight:bold;
+ border:none;
+ width:100%;
+ margin:6px 0;
+ cursor:pointer;
+}
+.sub{background:#344155;color:white}
+.danger{background:#a52b38;color:white}
+.grid{
+ display:grid;
+ grid-template-columns:repeat(3,1fr);
+ gap:8px;
+}
+.race-row{
+ display:grid;
+ grid-template-columns:32px minmax(0,1fr) 85px;
+ gap:6px;
+ align-items:center;
+ margin:6px 0;
+}
+.lane{
+ text-align:center;
+ padding:10px 0;
+ border-radius:5px;
+ font-weight:bold;
+}
+.c1{background:white;color:black}
+.c2{background:black;color:white}
+.c3{background:#dc2626}
+.c4{background:#2563eb}
+.c5{background:#facc15;color:black}
+.c6{background:#16a34a}
+.scroll{overflow-x:auto}
+table{
+ border-collapse:collapse;
+ width:100%;
+ font-size:13px;
+ white-space:nowrap;
+}
+th,td{
+ padding:11px 7px;
+ text-align:center;
+ border-bottom:1px solid #303b4e;
+}
+th{color:#b8c3d8}
+.gold{color:#f5ce65;font-weight:bold}
+.qualify{background:#302b1b}
+small{color:#aab2c5}
+.history{
+ padding:12px 0;
+ border-bottom:1px solid #303b4e;
+ line-height:1.8;
+ font-size:14px;
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>🏆 GANG GANG WORLD</h1>
+<p class="subtitle">TOURNAMENT SCORE SYSTEM</p>
+
+<section>
+<h2>大会設定</h2>
+<input id="event" placeholder="大会名">
+<textarea id="names" rows="6"
+placeholder="選手名を1行に1人ずつ入力"></textarea>
+
+<h3>着順別配点</h3>
+<div class="grid" id="pointSettings"></div>
+
+<label>F・Lの減点</label>
+<input id="penalty" type="number" min="0" value="10">
+
+<button onclick="start()">大会開始</button>
+<small>大会開始後に配点を変更する場合は、新しい大会として登録してください。</small>
+</section>
+
+<section>
+<h2>レース結果入力</h2>
+<input id="raceName" placeholder="例：1R-A">
+<div id="raceRows"></div>
+<button onclick="registerRace()">結果を登録する</button>
+</section>
+
+<section>
+<h2 id="rankingTitle">得点率ランキング</h2>
+<div class="scroll">
+<table>
+<thead>
+<tr>
+<th>順位</th>
+<th>選手名</th>
+<th>走数</th>
+<th>得点</th>
+<th>得点率</th>
+<th>F</th>
+<th>L</th>
+</tr>
+</thead>
+<tbody id="ranking"></tbody>
+</table>
+</div>
+<small>金色の行は得点率上位6名</small>
+<button onclick="finalRace()">優勝戦出走表を作成</button>
+<button class="sub" onclick="copyRanking()">ランキングをコピー</button>
+<div id="finalResult"></div>
+</section>
+
+<section>
+<h2>個別減点・加点</h2>
+<select id="adjustPlayer"></select>
+<input id="adjustPoint" type="number"
+placeholder="例：-10 または 2">
+<input id="adjustReason" placeholder="理由">
+<button onclick="adjust()">反映する</button>
+</section>
+
+<section>
+<h2>結果履歴</h2>
+<div id="history"></div>
+<button class="sub" onclick="undo()">最後の登録を取り消す</button>
+</section>
+
+<section>
+<h2>データ管理</h2>
+<p id="saveStatus">端末内に自動保存します。</p>
+<button class="sub" onclick="backup()">バックアップをコピー</button>
+<button class="sub" onclick="restore()">バックアップから復元</button>
+<button class="danger" onclick="resetAll()">大会データを全削除</button>
+</section>
+
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY="ggw_score_v1";
+
+function emptyData(){
+ return {
+  event:"",
+  players:[],
+  points:[10,8,6,4,2,1],
+  penalty:10,
+  records:[]
+ };
+}
+
+let data=emptyData();
+
+try{
+ const saved=localStorage.getItem(KEY);
+ if(saved)data=JSON.parse(saved);
+}catch(e){}
+
+function save(){
+ try{
+  localStorage.setItem(KEY,JSON.stringify(data));
+  $("saveStatus").textContent="自動保存済み ✓";
+ }catch(e){
+  $("saveStatus").textContent="保存できません。バックアップをコピーしてください。";
+ }
+}
+
+function el(tag,text,cls){
+ const node=document.createElement(tag);
+ if(text!==undefined)node.textContent=text;
+ if(cls)node.className=cls;
+ return node;
+}
+
+function option(value,label){
+ const o=el("option",label);
+ o.value=value;
+ return o;
+}
+
+function setup(){
+ $("event").value=data.event;
+ $("names").value=data.players.join("\n");
+ $("penalty").value=data.penalty;
+
+ $("pointSettings").replaceChildren();
+
+ data.points.forEach((p,i)=>{
+  const box=el("div");
+  box.append(el("small",(i+1)+"着"));
+  const input=el("input");
+  input.type="number";
+  input.id="point"+i;
+  input.value=p;
+  box.append(input);
+  $("pointSettings").append(box);
+ });
+
+ $("raceRows").replaceChildren();
+
+ for(let i=1;i<=6;i++){
+  const row=el("div",undefined,"race-row");
+  row.append(el("div",i,"lane c"+i));
+
+  const player=el("select");
+  player.id="player"+i;
+  player.append(option("","選手を選択"));
+
+  data.players.forEach((p,j)=>{
+   player.append(option(String(j),p));
+  });
+
+  const result=el("select");
+  result.id="result"+i;
+  result.append(option("","着順"));
+
+  for(let j=1;j<=6;j++){
+   result.append(option(String(j),j+"着"));
+  }
+
+  result.append(
+   option("F","F"),
+   option("L","L"),
+   option("ABS","欠場")
+  );
+
+  row.append(player,result);
+  $("raceRows").append(row);
+ }
+
+ $("adjustPlayer").replaceChildren();
+ data.players.forEach((p,i)=>{
+  $("adjustPlayer").append(option(String(i),p));
+ });
+
+ render();
+}
+
+function start(){
+ const players=$("names").value
+ .split("\n").map(x=>x.trim()).filter(Boolean);
+
+ if(players.length<2){
+  return alert("選手を2人以上登録してください");
+ }
+
+ if(new Set(players).size!==players.length){
+  return alert("同じ名前の選手がいます");
+ }
+
+ const points=Array.from({length:6},(_,i)=>
+ Number($("point"+i).value));
+
+ const penalty=Number($("penalty").value);
+
+ if(points.some(x=>!Number.isFinite(x))||
+ !Number.isFinite(penalty)||penalty<0){
+  return alert("配点を確認してください");
+ }
+
+ if(data.records.length&&
+ !confirm("現在の大会結果を消して新しい大会を開始しますか？")){
+  return;
+ }
+
+ data={
+  event:$("event").value.trim()||"GGW大会",
+  players,points,penalty,records:[]
+ };
+
+ save();
+ setup();
+ alert("大会を開始しました！");
+}
+
+function registerRace(){
+ if(!data.players.length){
+  return alert("先に大会を開始してください");
+ }
+
+ const name=$("raceName").value.trim()||
+ (data.records.filter(r=>r.type==="race").length+1)+"R";
+
+ if(data.records.some(r=>r.type==="race"&&r.name===name)){
+  return alert("同じレース名が登録されています");
+ }
+
+ const rows=[];
+
+ for(let i=1;i<=6;i++){
+  const p=$("player"+i).value;
+  const r=$("result"+i).value;
+
+  if(p===""&&r==="")continue;
+
+  if(p===""||r===""){
+   return alert(i+"コースの入力を確認してください");
+  }
+
+  rows.push({player:Number(p),result:r,lane:i});
+ }
+
+ if(!rows.length)return alert("結果を入力してください");
+
+ if(new Set(rows.map(x=>x.player)).size!==rows.length){
+  return alert("選手が重複しています");
+ }
+
+ const finishes=rows.filter(x=>/^[1-6]$/.test(x.result))
+ .map(x=>Number(x.result));
+
+ if(new Set(finishes).size!==finishes.length){
+  return alert("着順が重複しています");
+ }
+
+ data.records.push({type:"race",name,rows});
+ save();
+
+ $("raceName").value="";
+
+ for(let i=1;i<=6;i++){
+  $("player"+i).value="";
+  $("result"+i).value="";
+ }
+
+ render();
+}
+
+function calculate(){
+ const list=data.players.map((name,i)=>({
+  id:i,name,runs:0,score:0,f:0,l:0,wins:0,rate:0
+ }));
+
+ data.records.forEach(record=>{
+  if(record.type==="adjust"){
+   list[record.player].score+=record.points;
+   return;
+  }
+
+  record.rows.forEach(row=>{
+   const p=list[row.player];
+   const r=row.result;
+
+   if(r==="ABS")return;
+
+   p.runs++;
+
+   if(r==="F"){
+    p.f++;
+    p.score-=data.penalty;
+   }else if(r==="L"){
+    p.l++;
+    p.score-=data.penalty;
+   }else{
+    p.score+=data.points[Number(r)-1];
+    if(r==="1")p.wins++;
+   }
+  });
+ });
+
+ list.forEach(p=>{
+  p.rate=p.runs?p.score/p.runs:0;
+ });
+
+ return list.sort((a,b)=>
+  Number(b.runs>0)-Number(a.runs>0)||
+  b.rate-a.rate||
+  b.wins-a.wins||
+  b.score-a.score||
+  a.id-b.id
+ );
+}
+
+function render(){
+ $("rankingTitle").textContent=
+ (data.event?data.event+" ":"")+"得点率ランキング";
+
+ $("ranking").replaceChildren();
+ $("finalResult").replaceChildren();
+
+ calculate().forEach((p,i)=>{
+  const tr=el("tr");
+  if(i<6&&p.runs)tr.className="qualify";
+
+  [
+   p.runs?i+1:"―",
+   p.name,p.runs,p.score,
+   p.runs?p.rate.toFixed(2):"―",
+   p.f,p.l
+  ].forEach((v,j)=>{
+   tr.append(el("td",v,j===4?"gold":""));
+  });
+
+  $("ranking").append(tr);
+ });
+
+ $("history").replaceChildren();
+
+ data.records.forEach((r,i)=>{
+  const box=el("div",undefined,"history");
+
+  if(r.type==="race"){
+   box.append(el("strong",r.name));
+
+   r.rows.forEach(row=>{
+    const result=/^[1-6]$/.test(row.result)
+    ?row.result+"着"
+    :row.result==="ABS"?"欠場":row.result;
+
+    box.append(el("div",
+    row.lane+"コース "+
+    data.players[row.player]+"："+result));
+   });
+  }else{
+   box.append(el("div",
+   data.players[r.player]+" "+
+   (r.points>0?"+":"")+r.points+"点 "+
+   r.reason));
+  }
+
+  const btn=el("button","この登録を削除","sub");
+
+  btn.onclick=()=>{
+   if(confirm("この登録を削除しますか？")){
+    data.records.splice(i,1);
+    save();
+    render();
+   }
+  };
+
+  box.append(btn);
+  $("history").append(box);
+ });
+}
+
+function adjust(){
+ if(!data.players.length)return alert("選手未登録です");
+
+ const value=$("adjustPoint").value;
+
+ if(value===""||!Number.isFinite(Number(value))){
+  return alert("点数を入力してください");
+ }
+
+ data.records.push({
+  type:"adjust",
+  player:Number($("adjustPlayer").value),
+  points:Number(value),
+  reason:$("adjustReason").value
+ });
+
+ $("adjustPoint").value="";
+ $("adjustReason").value="";
+ save();
+ render();
+}
+
+function undo(){
+ if(!data.records.length)return;
+
+ if(confirm("最後の登録を取り消しますか？")){
+  data.records.pop();
+  save();
+  render();
+ }
+}
+
+function finalRace(){
+ const top=calculate().filter(p=>p.runs).slice(0,6);
+
+ if(top.length<6){
+  return alert("出走済みの選手が6人必要です");
+ }
+
+ $("finalResult").replaceChildren();
+ $("finalResult").append(el("h2","🏆 優勝戦出走表"));
+
+ top.forEach((p,i)=>{
+  const row=el("div",undefined,"race-row");
+
+  row.append(
+   el("div",i+1,"lane c"+(i+1)),
+   el("strong",p.name),
+   el("div",p.rate.toFixed(2),"gold")
+  );
+
+  $("finalResult").append(row);
+ });
+}
+
+async function copyText(text){
+ try{
+  await navigator.clipboard.writeText(text);
+  alert("コピーしました！");
+ }catch(e){
+  prompt("以下をコピーしてください",text);
+ }
+}
+
+function copyRanking(){
+ const text=data.event+" 得点率ランキング\n\n"+
+ calculate().map((p,i)=>
+ (p.runs?i+1:"―")+"位 "+p.name+
+ "｜"+p.score+"点｜"+
+ p.runs+"走｜"+
+ (p.runs?p.rate.toFixed(2):"―")+
+ "｜F"+p.f+" L"+p.l
+ ).join("\n");
+
+ copyText(text);
+}
+
+function backup(){
+ copyText(JSON.stringify(data));
+}
+
+function restore(){
+ const text=prompt("バックアップデータを貼り付けてください");
+ if(!text)return;
+
+ try{
+  const d=JSON.parse(text);
+
+  if(!Array.isArray(d.players)||
+  !Array.isArray(d.records)||
+  !Array.isArray(d.points)||
+  d.points.length!==6||
+  !Number.isFinite(d.penalty)||
+  !d.players.every(p=>typeof p==="string")||
+  !d.points.every(Number.isFinite)){
+   throw Error();
+  }
+
+  const validId=i=>Number.isInteger(i)&&
+  i>=0&&i<d.players.length;
+
+  if(!d.records.every(r=>
+   r.type==="adjust"?
+   validId(r.player)&&Number.isFinite(r.points):
+   r.type==="race"&&Array.isArray(r.rows)&&
+   r.rows.every(x=>validId(x.player)&&
+   ["1","2","3","4","5","6","F","L","ABS"].includes(x.result))
+  ))throw Error();
+
+  if(!confirm("現在の大会データを上書きしますか？"))return;
+
+  data=d;
+  save();
+  setup();
+ }catch(e){
+  alert("バックアップデータが正しくありません");
+ }
+}
+
+function resetAll(){
+ if(!confirm("全大会データを削除しますか？"))return;
+ if(!confirm("本当に削除してよろしいですか？"))return;
+
+ data=emptyData();
+ save();
+ setup();
+}
+
+setup();
+</script>
+</body>
+</html>
+

@@ -3617,4 +3617,167 @@ renderSchedule();
 
 })();
 </script>
+ 
+<script>
+(function(){
+
+ motorImage = function(){
+
+  if(!data.players.length){
+   return alert("選手を登録してください");
+  }
+
+  try{
+
+   const players=[...data.players].sort(
+    (a,b)=>(a.motor||99)-(b.motor||99)
+   );
+
+   const width=1200;
+   const cardW=550;
+   const cardH=155;
+   const rows=Math.ceil(players.length/2);
+   const height=300+rows*175;
+
+   const scale=Math.min(
+    1,
+    Math.sqrt(3800000/(width*height)),
+    4096/width,
+    4096/height
+   );
+
+   const canvas=document.createElement("canvas");
+
+   canvas.width=Math.floor(width*scale);
+   canvas.height=Math.floor(height*scale);
+
+   const ctx=canvas.getContext("2d");
+
+   if(!ctx)throw Error("画像作成エラー");
+
+   ctx.scale(scale,scale);
+
+   const gold=ctx.createLinearGradient(0,0,width,0);
+
+   gold.addColorStop(0,"#b68a38");
+   gold.addColorStop(0.5,"#ffe7a0");
+   gold.addColorStop(1,"#b68a38");
+
+   ctx.fillStyle="#080c14";
+   ctx.fillRect(0,0,width,height);
+
+   ctx.fillStyle=gold;
+   ctx.fillRect(0,0,width,14);
+
+   function text(t,x,y,size,color,max){
+    ctx.font="bold "+size+"px sans-serif";
+    ctx.textAlign="center";
+    ctx.textBaseline="middle";
+    ctx.fillStyle=color;
+    ctx.fillText(String(t),x,y,max||width);
+   }
+
+   text("GANG GANG WORLD",
+    width/2,65,54,gold,width-60);
+
+   text(data.event,
+    width/2,135,48,gold,width-60);
+
+   text("公式モーター抽選結果",
+    width/2,205,44,"#ffffff");
+
+   players.forEach((p,i)=>{
+
+    const x=40+(i%2)*570;
+    const y=260+Math.floor(i/2)*175;
+
+    const special=[18,44,37,23].includes(p.motor);
+
+    ctx.fillStyle=special?"#302718":"#151e2d";
+    ctx.fillRect(x,y,cardW,cardH);
+
+    ctx.strokeStyle=gold;
+    ctx.lineWidth=special?6:3;
+    ctx.strokeRect(x,y,cardW,cardH);
+
+    text(
+     p.motor?p.motor+"号機":"未抽選",
+     x+cardW/2,y+48,52,gold,cardW-40
+    );
+
+    ctx.fillStyle=gold;
+    ctx.fillRect(x+25,y+85,cardW-50,2);
+
+    text(
+     p.name,
+     x+cardW/2,y+120,36,"#ffffff",cardW-40
+    );
+
+   });
+
+   const url=canvas.toDataURL("image/png");
+
+   if(!url||url==="data:,"){
+    throw Error("画像変換失敗");
+   }
+
+   const old=document.getElementById("ggwImagePreview");
+   if(old)old.remove();
+
+   const overlay=document.createElement("div");
+
+   overlay.id="ggwImagePreview";
+
+   overlay.style.cssText=
+    "position:fixed;inset:0;z-index:99999;"+
+    "background:#080c14;overflow:auto;padding:15px;";
+
+   const close=document.createElement("button");
+
+   close.textContent="✕ 閉じる";
+   close.onclick=()=>overlay.remove();
+
+   const guide=document.createElement("p");
+
+   guide.textContent=
+    "画像を長押しして写真に保存してください。";
+
+   guide.style.cssText=
+    "color:#edc66b;text-align:center;font-weight:bold;";
+
+   const img=document.createElement("img");
+
+   img.src=url;
+   img.style.cssText=
+    "width:100%;height:auto;display:block;";
+
+   const link=document.createElement("a");
+
+   link.href=url;
+   link.download="GGW-モーター抽選結果.png";
+   link.textContent="画像をダウンロード";
+
+   link.style.cssText=
+    "display:block;background:#edc66b;"+
+    "color:#111;padding:15px;text-align:center;"+
+    "border-radius:10px;margin:10px 0;";
+
+   overlay.append(close,guide,link,img);
+
+   document.body.append(overlay);
+
+  }catch(e){
+
+   alert("画像作成に失敗しました："+e.message);
+
+  }
+
+ };
+
+ document.querySelector(".subtitle").textContent=
+  "SCORE SYSTEM VER.2.8";
+
+})();
+</script>
+
 </html>

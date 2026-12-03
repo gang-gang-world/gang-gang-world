@@ -1878,4 +1878,385 @@ if(data.players.length){
 }
 </script>
 </body>
+ 
+<style>
+#motorList{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
+}
+.motor-v21{
+ background:#101725;
+ border:1px solid #39465b;
+ border-radius:12px;
+ padding:12px 5px;
+ text-align:center;
+ overflow-wrap:anywhere;
+}
+.motor-v21.special{
+ border:2px solid #edc66b;
+ background:#302718;
+}
+.motor-v21 strong{
+ display:block;
+ font-size:30px;
+ color:#edc66b;
+ margin-bottom:6px;
+}
+.motor-v21 small{
+ font-size:12px;
+}
+#scheduleList{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
+}
+#scheduleList .race-card{
+ min-width:0;
+ padding:8px;
+ margin:0;
+}
+#scheduleList .race-row{
+ gap:5px;
+ padding:7px 0;
+}
+#scheduleList .lane{
+ width:24px;
+ height:24px;
+ font-size:13px;
+}
+#scheduleList .name{
+ font-size:12px;
+}
+#scheduleList .race-row small{
+ display:none;
+}
+#scheduleList button{
+ font-size:12px;
+ padding:9px 3px;
+}
+.round-title-v21{
+ grid-column:1/-1;
+ background:#263244;
+ color:#edc66b;
+ padding:9px;
+ border-radius:7px;
+ text-align:center;
+ font-weight:bold;
+}
+</style>
+
+<script>
+(function(){
+
+const colors=[
+ "#ffffff","#000000","#dc2626",
+ "#2563eb","#facc15","#16a34a"
+];
+
+const originalRender=renderSchedule;
+
+renderSchedule=function(){
+ originalRender();
+
+ const motorBox=$("motorList");
+ motorBox.replaceChildren();
+
+ [...data.players]
+ .sort((a,b)=>(a.motor||99)-(b.motor||99))
+ .forEach(p=>{
+  const card=el("div",undefined,
+   "motor-v21"+
+   ([18,44].includes(p.motor)?" special":""));
+
+  card.append(
+   el("strong",p.motor?p.motor+"号機":"未抽選"),
+   el("div",p.name)
+  );
+
+  motorBox.append(card);
+ });
+
+ const box=$("scheduleList");
+ box.replaceChildren();
+
+ const races=data.races.filter(r=>
+  $("roundFilter").value==="all"||
+  String(r.round)===$("roundFilter").value
+ );
+
+ let lastRound=null;
+
+ races.forEach(r=>{
+  if(lastRound!==r.round){
+   box.append(el("div",
+    "第"+r.round+"ラウンド",
+    "round-title-v21"));
+   lastRound=r.round;
+  }
+  box.append(raceCard(r));
+ });
+};
+
+function makeCanvas(width,height,title){
+ const canvas=document.createElement("canvas");
+
+ canvas.width=width;
+ canvas.height=height;
+
+ const ctx=canvas.getContext("2d");
+
+ ctx.fillStyle="#080c14";
+ ctx.fillRect(0,0,width,height);
+
+ ctx.fillStyle="#edc66b";
+ ctx.fillRect(0,0,width,12);
+
+ ctx.textAlign="center";
+
+ ctx.font="bold 46px sans-serif";
+ ctx.fillText("GANG GANG WORLD",width/2,75);
+
+ ctx.fillStyle="#ffffff";
+ ctx.font="bold 38px sans-serif";
+ ctx.fillText(data.event,width/2,135,width-80);
+
+ ctx.fillStyle="#edc66b";
+ ctx.font="bold 34px sans-serif";
+ ctx.fillText(title,width/2,190,width-80);
+
+ return {canvas,ctx};
+}
+
+function savePNG(canvas,name){
+ canvas.toBlob(blob=>{
+  if(!blob){
+   alert("画像作成に失敗しました");
+   return;
+  }
+
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+
+  a.href=url;
+  a.download=name+".png";
+
+  document.body.append(a);
+  a.click();
+  a.remove();
+
+  setTimeout(()=>{
+   URL.revokeObjectURL(url);
+  },30000);
+
+ },"image/png");
+}
+
+motorImage=function(){
+
+ if(!data.players.length){
+  return alert("選手を登録してください");
+ }
+
+ const players=[...data.players]
+ .sort((a,b)=>(a.motor||99)-(b.motor||99));
+
+ const width=1200;
+ const cardW=550;
+ const cardH=155;
+ const rows=Math.ceil(players.length/2);
+ const height=270+rows*175;
+
+ const {canvas,ctx}=makeCanvas(
+  width,height,"モーター抽選結果"
+ );
+
+ players.forEach((p,i)=>{
+
+  const x=40+(i%2)*570;
+  const y=230+Math.floor(i/2)*175;
+
+  const special=[18,44].includes(p.motor);
+
+  ctx.fillStyle=special?"#302718":"#151e2d";
+  ctx.fillRect(x,y,cardW,cardH);
+
+  ctx.strokeStyle=special?"#edc66b":"#465064";
+  ctx.lineWidth=special?4:2;
+  ctx.strokeRect(x,y,cardW,cardH);
+
+  ctx.textAlign="center";
+
+  ctx.fillStyle=special?"#edc66b":"#ffffff";
+  ctx.font="bold 52px sans-serif";
+
+  ctx.fillText(
+   p.motor?p.motor+"号機":"未抽選",
+   x+cardW/2,y+65
+  );
+
+  ctx.fillStyle="#465064";
+  ctx.fillRect(x+25,y+85,cardW-50,2);
+
+  ctx.fillStyle="#ffffff";
+  ctx.font="bold 34px sans-serif";
+
+  ctx.fillText(
+   p.name,x+cardW/2,y+130,cardW-40
+  );
+ });
+
+ savePNG(canvas,"GGW-モーター抽選表");
+};
+
+scheduleImage=function(){
+
+ if(!data.races.length){
+  return alert("出走表がありません");
+ }
+
+ const rounds=[...new Set(
+  data.races.map(r=>r.round)
+ )];
+
+ const width=1200;
+ const cardW=550;
+ const rowH=52;
+ const cardH=70+data.boats*rowH;
+
+ let height=260;
+
+ rounds.forEach(round=>{
+  const count=data.races.filter(
+   r=>r.round===round
+  ).length;
+
+  height+=65+
+   Math.ceil(count/2)*(cardH+20)+20;
+ });
+
+ if(height>16000||width*height>16000000){
+  return alert(
+   "レース数が多すぎるため1枚に保存できません"
+  );
+ }
+
+ const {canvas,ctx}=makeCanvas(
+  width,height,"予選全レース出走表"
+ );
+
+ let y=230;
+
+ rounds.forEach(round=>{
+
+  ctx.fillStyle="#263244";
+  ctx.fillRect(30,y,1140,48);
+
+  ctx.fillStyle="#edc66b";
+  ctx.textAlign="center";
+  ctx.font="bold 30px sans-serif";
+
+  ctx.fillText(
+   "第"+round+"ラウンド",
+   width/2,y+34
+  );
+
+  y+=65;
+
+  const races=data.races.filter(
+   r=>r.round===round
+  );
+
+  races.forEach((r,i)=>{
+
+   const x=40+(i%2)*570;
+   const top=y+
+    Math.floor(i/2)*(cardH+20);
+
+   ctx.fillStyle="#141d2c";
+   ctx.fillRect(x,top,cardW,cardH);
+
+   ctx.strokeStyle="#526078";
+   ctx.lineWidth=2;
+   ctx.strokeRect(x,top,cardW,cardH);
+
+   ctx.fillStyle="#263244";
+   ctx.fillRect(x,top,cardW,55);
+
+   ctx.fillStyle="#edc66b";
+   ctx.textAlign="center";
+   ctx.font="bold 32px sans-serif";
+
+   ctx.fillText(
+    r.name,x+cardW/2,top+38
+   );
+
+   r.lanes.forEach((id,lane)=>{
+
+    const rowY=top+65+lane*rowH;
+
+    ctx.fillStyle=colors[lane];
+    ctx.fillRect(x+12,rowY,44,44);
+
+    ctx.fillStyle=[0,4].includes(lane)?
+     "#111111":"#ffffff";
+
+    ctx.textAlign="center";
+    ctx.font="bold 30px sans-serif";
+
+    ctx.fillText(
+     lane+1,x+34,rowY+32
+    );
+
+    const p=id===null?null:player(id);
+
+    ctx.textAlign="left";
+    ctx.fillStyle="#ffffff";
+    ctx.font="bold 32px sans-serif";
+
+    ctx.fillText(
+     p?p.name:"―",
+     x+72,rowY+33,cardW-90
+    );
+
+    ctx.fillStyle="#303c50";
+    ctx.fillRect(
+     x+10,rowY+48,cardW-20,1
+    );
+   });
+  });
+
+  y+=Math.ceil(races.length/2)*
+   (cardH+20)+20;
+ });
+
+ savePNG(canvas,"GGW-全レース出走表");
+};
+
+const scheduleButton=document.querySelector(
+ 'button[onclick="scheduleImage()"]'
+);
+
+if(scheduleButton){
+ scheduleButton.textContent=
+ "全レース出走表を1枚の画像に保存";
+}
+
+const motorButton=document.querySelector(
+ 'button[onclick="motorImage()"]'
+);
+
+if(motorButton){
+ motorButton.textContent=
+ "モーター抽選表を1枚の画像に保存";
+}
+
+document.querySelector(".subtitle").textContent=
+ "SCORE SYSTEM VER.2.1";
+
+renderSchedule();
+
+})();
+</script>
+
 </html>

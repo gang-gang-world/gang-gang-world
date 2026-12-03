@@ -2538,4 +2538,57 @@ document.querySelector(".subtitle").textContent=
  "SCORE SYSTEM VER.2.2";
 </script>
 
+<script>
+assignMotors=function(){
+
+ const special=[18,23,37,44];
+ const all=Array.from({length:50},(_,i)=>i+1);
+
+ let pool;
+
+ if(data.motorMode==="special"){
+
+  const required=shuffle(special)
+   .slice(0,data.players.length);
+
+  pool=shuffle([
+   ...required,
+   ...shuffle(all.filter(n=>!special.includes(n)))
+    .slice(0,data.players.length-required.length)
+  ]);
+
+ }else{
+  pool=shuffle(all).slice(0,data.players.length);
+ }
+
+ data.players.forEach((p,i)=>{
+  p.motor=pool[i];
+ });
+};
+
+document.querySelector(
+ '#motorMode option[value="special"]'
+).textContent="18・23・37・44号機を必ず使用";
+
+const renderMotorUpdate=renderSchedule;
+
+renderSchedule=function(){
+ renderMotorUpdate();
+
+ document.querySelectorAll(".motor-v21")
+ .forEach(card=>{
+  const motor=parseInt(
+   card.querySelector("strong").textContent
+  );
+
+  card.classList.toggle(
+   "special",
+   [18,23,37,44].includes(motor)
+  );
+ });
+};
+
+renderSchedule();
+</script>
+
 </html>

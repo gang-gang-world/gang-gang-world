@@ -577,6 +577,253 @@ $("copy").onclick=async()=>{
  }
 };
 
+$("finish").onclick=async()=>{
+
+ if(!allowed||!currentId)return;
+
+ const id=currentId;
+
+ if(!confirm("大会を終了し、抽選結果を保存しますか？")){
+  return;
+ }
+
+ try{
+
+  await runTransaction(db,async t=>{
+
+   const ref=doc(db,"motorEvents",id);
+   const snap=await t.get(ref);
+
+   if(!snap.exists()){
+    throw Error("大会がありません");
+   }
+
+   t.update(ref,{
+    status:"closed",
+    archived:true,
+    finishedAt:Date.now()
+   });
+
+  });
+
+  message("大会終了・抽選結果を保存しました");
+  alert("大会結果を保存しました！");
+
+ }catch(e){
+  error(e);
+ }
+};
+
+
+$("next").onclick=async()=>{
+
+ if(!allowed||!currentId)return;
+
+ const id=currentId;
+
+ if(!confirm("次の大会を準備しますか？過去の抽選結果は保存されます。")){
+  return;
+ }
+
+ try{
+
+  await runTransaction(db,async t=>{
+
+   const currentRef=doc(db,"motorEvents","current");
+   const eventRef=doc(db,"motorEvents",id);
+
+   const pointer=await t.get(currentRef);
+   const event=await t.get(eventRef);
+
+   if(pointer.data()?.eventId!==id){
+    throw Error("現在の大会が変更されています");
+   }
+
+   if(!event.exists()){
+    throw Error("大会がありません");
+   }
+
+   if(event.data().status==="open"){
+    throw Error("先に大会を終了してください");
+   }
+
+   if(event.data().archived!==true){
+    t.update(eventRef,{
+     archived:true,
+     finishedAt:Date.now()
+    });
+   }
+
+   t.set(currentRef,{
+    eventId:null
+   });
+
+  });
+
+  $("eventName").value="";
+
+  $("players").querySelectorAll("input")
+  .forEach(e=>e.checked=false);
+
+  updateCount();
+
+  message("次大会の準備が完了しました");
+  alert("次の大会を設定してください");
+
+  window.scrollTo({
+   top:0,
+   behavior:"smooth"
+  });
+
+ }catch(e){
+  error(e);
+ }
+};
+
+
+$("history").onclick=async()=>{
+
+ if(!allowed)return;
+
+ $("history").disabled=true;
+
+ try{
+
+  const snap=await getDocs(
+   collection(db,"motorEvents")
+  );
+
+  const events=snap.docs
+   .filter(d=>
+    d.id!=="current"&&
+    d.data().status==="closed"
+   )
+   .sort((a,b)=>
+    (b.data().finishedAt||0)-
+    (a.data().finishedAt||0)
+   );
+
+  const area=$("historyList");
+
+  area.replaceChildren();
+
+  if(!events.length){
+   area.textContent="過去大会はありません";
+   return;
+  }
+
+  for(const event of events){
+
+   const data=event.data();
+
+   const details=document.createElement("details");
+
+   details.style.padding="15px 0";
+   details.style.borderBottom="1px solid #354052";
+
+   const summary=document.createElement("summary");
+
+   summary.textContent=
+    data.name+"（"+data.count+"人）";
+
+   summary.style.color="#edc66b";
+   summary.style.fontWeight="bold";
+
+   details.append(summary);
+   area.append(details);
+
+   let loaded=false;
+
+   details.addEventListener("toggle",async()=>{
+
+    if(!details.open||loaded)return;
+
+    loaded=true;
+
+    try{
+
+     const entries=await getDocs(
+      collection(
+       db,"motorEvents",event.id,"entries"
+      )
+     );
+
+     const list=entries.docs.map(d=>d.data());
+
+     list.sort((a,b)=>
+      a.name.localeCompare(b.name,"ja")
+     );
+
+     const table=document.createElement("table");
+
+     const head=table.insertRow();
+
+     for(const title of ["選手名","号機","抽選状況"]){
+
+      const th=document.createElement("th");
+      th.textContent=title;
+      head.append(th);
+
+     }
+
+     for(const p of list){
+
+      const row=table.insertRow();
+
+      row.insertCell().textContent=p.name;
+      row.insertCell().textContent=p.motor+"号機";
+      row.insertCell().textContent=
+       p.revealed?"抽選済":"未抽選";
+
+     }
+
+     details.append(table);
+
+     const copy=document.createElement("button");
+
+     copy.className="secondary";
+     copy.textContent="この大会の結果をコピー";
+
+     copy.onclick=async()=>{
+
+      const text=[
+       data.name,
+       ...list.map(p=>
+        p.name+"："+p.motor+"号機"+
+        (p.revealed?"":"（未抽選）")
+       )
+      ].join("\n");
+
+      try{
+       await navigator.clipboard.writeText(text);
+       alert("コピーしました");
+      }catch(e){
+       prompt("結果をコピーしてください",text);
+      }
+
+     };
+
+     details.append(copy);
+
+    }catch(e){
+     loaded=false;
+     error(e);
+    }
+
+   });
+
+  }
+
+  message("過去大会一覧を更新しました");
+
+ }catch(e){
+  error(e);
+ }finally{
+  $("history").disabled=false;
+ }
+
+};
+
 </script>
 </body>
 </html>

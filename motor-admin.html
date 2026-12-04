@@ -1,1 +1,564 @@
 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GGW モーター抽選管理</title>
+<style>
+*{box-sizing:border-box}
+body{
+ background:#080c14;
+ color:white;
+ font-family:sans-serif;
+ max-width:650px;
+ margin:auto;
+ padding:15px;
+}
+h1,h2{color:#edc66b;text-align:center}
+section{
+ background:#141d2c;
+ border:1px solid #8a713d;
+ border-radius:16px;
+ padding:18px;
+ margin:15px 0;
+}
+input,button{
+ width:100%;
+ padding:13px;
+ margin:6px 0;
+ border-radius:10px;
+ font-size:16px;
+}
+input{
+ background:#090e18;
+ color:white;
+ border:1px solid #41506a;
+}
+button{
+ background:linear-gradient(135deg,#ffe5a2,#bc8b25);
+ color:#17120a;
+ font-weight:bold;
+ border:0;
+}
+button:disabled{opacity:.4}
+.danger{background:#a52c40;color:white}
+.secondary{background:#344258;color:white}
+.player{
+ display:flex;
+ align-items:center;
+ gap:10px;
+ padding:10px;
+ border-bottom:1px solid #354052;
+}
+.player input{
+ width:22px;
+ height:22px;
+}
+table{
+ width:100%;
+ border-collapse:collapse;
+}
+td,th{
+ padding:12px 5px;
+ border-bottom:1px solid #354052;
+ text-align:center;
+}
+.done{color:#65df9b}
+.wait{color:#edc66b}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<h1>GANG GANG WORLD</h1>
+<h2>モーター抽選管理</h2>
+
+<section id="loginArea">
+<input id="email" type="email"
+placeholder="メールアドレス">
+<input id="password" type="password"
+placeholder="パスワード">
+<button id="login">ログイン</button>
+</section>
+
+<div id="adminArea" hidden>
+
+<section>
+<h2>大会設定</h2>
+
+<input id="eventName"
+placeholder="大会名">
+
+<label class="player">
+<input id="special" type="checkbox" checked>
+18・23・37・44号機を必ず使用
+</label>
+
+<h2>参加選手</h2>
+
+<button id="refresh" class="secondary">
+参加者一覧を更新
+</button>
+
+<button id="selectAll" class="secondary">
+全員選択
+</button>
+
+<button id="clearAll" class="secondary">
+選択解除
+</button>
+
+<p id="count">選択人数：0人</p>
+
+<div id="players"></div>
+
+<button id="open">
+抽選受付開始
+</button>
+
+</section>
+
+<section>
+<h2>現在の抽選状況</h2>
+
+<p id="currentName"></p>
+<p id="currentStatus"></p>
+<p id="progress"></p>
+
+<div id="results"></div>
+
+<button id="close" class="danger">
+抽選受付締切
+</button>
+
+<button id="copy" class="secondary">
+抽選結果をコピー
+</button>
+
+</section>
+
+</div>
+
+<p id="message"></p>
+
+<button id="logout" class="secondary" hidden>
+ログアウト
+</button>
+
+<script type="module">
+
+import {initializeApp}
+from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+
+import {
+ getAuth,
+ signInWithEmailAndPassword,
+ signOut,
+ onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+ getFirestore,
+ doc,
+ collection,
+ getDoc,
+ getDocs,
+ writeBatch,
+ runTransaction,
+ onSnapshot
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const app=initializeApp({
+ apiKey:"AIzaSyBhYaW-hDQcCL6sc8WNqz5glK1xZOJ-YL8",
+ authDomain:"gang-gang-world.firebaseapp.com",
+ projectId:"gang-gang-world",
+ appId:"1:546523018840:web:8ca419709eff43f0d83c2d"
+});
+
+const auth=getAuth(app);
+const db=getFirestore(app);
+const $=id=>document.getElementById(id);
+
+const owner="w3ZZn1g16fT9wfep9rkMzt7VrPt2";
+
+let players=[];
+let results=[];
+let currentId=null;
+let currentEvent=null;
+let stops=[];
+let eventStop=null;
+let entriesStop=null;
+let allowed=false;
+
+function message(text){
+ $("message").textContent=text;
+}
+
+function error(e){
+ message("エラー："+e.message);
+}
+
+function shuffle(list){
+ const a=[...list];
+ for(let i=a.length-1;i>0;i--){
+  const range=i+1;
+  const limit=Math.floor(4294967296/range)*range;
+  const r=new Uint32Array(1);
+  do{
+   crypto.getRandomValues(r);
+  }while(r[0]>=limit);
+  const j=r[0]%range;
+  [a[i],a[j]]=[a[j],a[i]];
+ }
+ return a;
+}
+
+function selected(){
+ return players.filter(p=>
+  document.getElementById("p_"+p.uid)?.checked
+ );
+}
+
+function updateCount(){
+ $("count").textContent=
+ "選択人数："+selected().length+"人";
+}
+
+async function loadPlayers(){
+
+ const snap=await getDocs(collection(db,"profiles"));
+
+ players=snap.docs.map(d=>({
+  uid:d.id,
+  name:d.data().nickname
+ })).filter(p=>p.name);
+
+ players.sort((a,b)=>a.name.localeCompare(b.name,"ja"));
+
+ $("players").replaceChildren();
+
+ for(const p of players){
+
+  const label=document.createElement("label");
+  label.className="player";
+
+  const input=document.createElement("input");
+  input.type="checkbox";
+  input.id="p_"+p.uid;
+  input.onchange=updateCount;
+
+  const name=document.createElement("span");
+  name.textContent=p.name;
+
+  label.append(input,name);
+  $("players").append(label);
+ }
+
+ updateCount();
+}
+
+$("refresh").onclick=()=>loadPlayers().catch(error);
+
+$("selectAll").onclick=()=>{
+ $("players").querySelectorAll("input")
+ .forEach(e=>e.checked=true);
+ updateCount();
+};
+
+$("clearAll").onclick=()=>{
+ $("players").querySelectorAll("input")
+ .forEach(e=>e.checked=false);
+ updateCount();
+};
+
+$("login").onclick=async()=>{
+ try{
+  await signInWithEmailAndPassword(
+   auth,
+   $("email").value.trim(),
+   $("password").value
+  );
+  $("password").value="";
+ }catch(e){
+  error(e);
+ }
+};
+
+$("logout").onclick=()=>signOut(auth);
+
+function renderResults(){
+
+ $("results").replaceChildren();
+
+ const table=document.createElement("table");
+ const head=table.insertRow();
+
+ for(const text of ["選手名","号機","抽選状況"]){
+  const th=document.createElement("th");
+  th.textContent=text;
+  head.append(th);
+ }
+
+ for(const p of results){
+
+  const row=table.insertRow();
+
+  row.insertCell().textContent=p.name;
+  row.insertCell().textContent=
+   p.revealed?p.motor+"号機":"未公開";
+
+  const status=row.insertCell();
+  status.textContent=p.revealed?"抽選済":"未抽選";
+  status.className=p.revealed?"done":"wait";
+ }
+
+ $("results").append(table);
+
+ const done=results.filter(p=>p.revealed).length;
+
+ $("progress").textContent=
+ done+" / "+results.length+"人 抽選完了";
+}
+
+function watchCurrent(){
+
+ stops.push(onSnapshot(
+  doc(db,"motorEvents","current"),
+  snap=>{
+
+   eventStop?.();
+   entriesStop?.();
+
+   currentId=snap.data()?.eventId||null;
+   currentEvent=null;
+   results=[];
+   renderResults();
+
+   $("currentName").textContent="";
+   $("currentStatus").textContent="開催大会なし";
+
+   if(!currentId)return;
+
+   const id=currentId;
+
+   eventStop=onSnapshot(
+    doc(db,"motorEvents",id),
+    s=>{
+     if(currentId!==id)return;
+     currentEvent=s.data()||null;
+
+     $("currentName").textContent=
+      currentEvent?.name||"";
+
+     $("currentStatus").textContent=
+      currentEvent?.status==="open"
+      ?"抽選受付中"
+      :"受付締切";
+    },error
+   );
+
+   entriesStop=onSnapshot(
+    collection(db,"motorEvents",id,"entries"),
+    s=>{
+     if(currentId!==id)return;
+     results=s.docs.map(d=>d.data());
+     results.sort((a,b)=>
+      a.name.localeCompare(b.name,"ja")
+     );
+     renderResults();
+    },error
+   );
+
+  },error
+ ));
+}
+
+onAuthStateChanged(auth,async user=>{
+
+ stops.forEach(s=>s());
+ stops=[];
+ eventStop?.();
+ entriesStop?.();
+
+ allowed=false;
+
+ $("adminArea").hidden=true;
+ $("loginArea").hidden=!!user;
+ $("logout").hidden=!user;
+
+ if(!user)return;
+
+ try{
+
+  const isAdmin=user.uid===owner||
+   (await getDoc(
+    doc(db,"motorAdmins",user.uid)
+   )).exists();
+
+  if(auth.currentUser?.uid!==user.uid)return;
+
+  if(!isAdmin){
+   message("管理者専用ページです");
+   return;
+  }
+
+  allowed=true;
+
+  $("adminArea").hidden=false;
+  message("");
+
+  watchCurrent();
+  await loadPlayers();
+
+ }catch(e){
+  error(e);
+ }
+});
+
+$("open").onclick=async()=>{
+
+ if(!allowed)return;
+
+ const name=$("eventName").value.trim();
+ const members=selected();
+
+ if(!name)return alert("大会名を入力してください");
+
+ if(members.length<1||members.length>50){
+  return alert("参加者は1〜50人です");
+ }
+
+ const special=$("special").checked;
+
+ if(special&&members.length<4){
+  return alert("必須号機を使用するには4人以上必要です");
+ }
+
+ if(currentEvent?.status==="open"){
+  return alert("先に現在の抽選を締め切ってください");
+ }
+
+ if(!confirm(name+"の抽選受付を開始しますか？")){
+  return;
+ }
+
+ $("open").disabled=true;
+
+ try{
+
+  let pool=Array.from({length:50},(_,i)=>i+1);
+
+  const required=special?[18,23,37,44]:[];
+
+  pool=pool.filter(n=>!required.includes(n));
+
+  const motors=shuffle([
+   ...required,
+   ...shuffle(pool).slice(
+    0,members.length-required.length
+   )
+  ]);
+
+  const id=crypto.randomUUID();
+
+  const eventRef=doc(db,"motorEvents",id);
+  const currentRef=doc(db,"motorEvents","current");
+
+  await runTransaction(db,async t=>{
+
+   const pointer=await t.get(currentRef);
+   const previous=pointer.data()?.eventId;
+
+   if(previous){
+    const old=await t.get(
+     doc(db,"motorEvents",previous)
+    );
+
+    if(old.data()?.status==="open"){
+     throw Error("現在の抽選を締め切ってください");
+    }
+   }
+
+   t.set(eventRef,{
+    name,
+    status:"open",
+    count:members.length
+   });
+
+   members.forEach((p,i)=>{
+    t.set(
+     doc(db,"motorEvents",id,"entries",p.uid),
+     {
+      uid:p.uid,
+      name:p.name,
+      motor:motors[i],
+      revealed:false
+     }
+    );
+   });
+
+   t.set(currentRef,{eventId:id});
+
+  });
+
+  message("抽選受付を開始しました！");
+
+ }catch(e){
+  error(e);
+ }finally{
+  $("open").disabled=false;
+ }
+};
+
+$("close").onclick=async()=>{
+
+ if(!allowed||!currentId)return;
+
+ if(!confirm("抽選受付を締め切りますか？")){
+  return;
+ }
+
+ try{
+
+  const id=currentId;
+  const batch=writeBatch(db);
+
+  batch.update(
+   doc(db,"motorEvents",id),
+   {status:"closed"}
+  );
+
+  await batch.commit();
+
+  message("抽選受付を締め切りました");
+
+ }catch(e){
+  error(e);
+ }
+};
+
+$("copy").onclick=async()=>{
+
+ if(!allowed||!results.length)return;
+
+ const text=[
+  currentEvent?.name||"モーター抽選結果",
+  ...results.map(p=>
+   p.name+"："+p.motor+"号機"+
+   (p.revealed?"":"（未抽選）")
+  )
+ ].join("\n");
+
+ try{
+  await navigator.clipboard.writeText(text);
+  message("抽選結果をコピーしました");
+ }catch(e){
+  prompt("抽選結果をコピーしてください",text);
+ }
+};
+
+</script>
+</body>
+</html>
+

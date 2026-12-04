@@ -1,1 +1,305 @@
 
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GGW モーター抽選</title>
+<style>
+*{box-sizing:border-box}
+body{
+ background:linear-gradient(145deg,#080b12,#172133);
+ color:white;
+ font-family:sans-serif;
+ text-align:center;
+ padding:20px;
+ max-width:500px;
+ margin:auto;
+ min-height:100vh;
+}
+h1,h2{color:#edc66b}
+section{
+ background:#141d2c;
+ border:1px solid #9c803e;
+ border-radius:20px;
+ padding:24px;
+ margin:20px 0;
+}
+input,button{
+ width:100%;
+ padding:15px;
+ margin:7px 0;
+ border-radius:12px;
+ font-size:16px;
+}
+input{
+ background:#090e18;
+ color:white;
+ border:1px solid #41506a;
+}
+button{
+ background:linear-gradient(135deg,#ffe5a2,#bc8b25);
+ color:#17120a;
+ font-weight:bold;
+ border:0;
+}
+button:disabled{opacity:.4}
+#motorNumber{
+ font-size:72px;
+ font-weight:900;
+ color:#ffd700;
+ text-shadow:0 0 25px #c99b32;
+ margin:25px 0;
+}
+#draw{
+ min-height:85px;
+ font-size:23px;
+}
+.secondary{
+ background:#344258;
+ color:white;
+}
+[hidden]{display:none!important}
+a{color:#edc66b}
+</style>
+</head>
+<body>
+
+<h1>GANG GANG WORLD</h1>
+<p>OFFICIAL MOTOR LOTTERY</p>
+
+<section id="loginArea">
+<h2>プレイヤーログイン</h2>
+<input id="email" type="email"
+placeholder="メールアドレス">
+<input id="password" type="password"
+placeholder="パスワード">
+<button id="login">ログイン</button>
+</section>
+
+<section id="drawArea" hidden>
+<h2 id="eventName">大会情報取得中</h2>
+<p id="nickname"></p>
+<p id="status"></p>
+<div id="motorNumber">？？</div>
+<button id="draw" disabled>
+🎰 モーター抽選
+</button>
+<p>抽選は大会につき1人1回限り</p>
+<button id="logout" class="secondary">
+ログアウト
+</button>
+</section>
+
+<p id="message"></p>
+<a href="./index.html">投票サイトへ戻る</a>
+
+<script type="module">
+import {initializeApp}
+from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+
+import {
+ getAuth,
+ signInWithEmailAndPassword,
+ signOut,
+ onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+
+import {
+ getFirestore,
+ doc,
+ getDoc,
+ onSnapshot,
+ runTransaction
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const app=initializeApp({
+ apiKey:"AIzaSyBhYaW-hDQcCL6sc8WNqz5glK1xZOJ-YL8",
+ authDomain:"gang-gang-world.firebaseapp.com",
+ projectId:"gang-gang-world",
+ appId:"1:546523018840:web:8ca419709eff43f0d83c2d"
+});
+
+const auth=getAuth(app);
+const db=getFirestore(app);
+const $=id=>document.getElementById(id);
+
+let eventId=null;
+let eventData=null;
+let entryData=null;
+let stops=[];
+let busy=false;
+
+function clearListeners(){
+ stops.forEach(stop=>stop());
+ stops=[];
+}
+
+function render(){
+ $("draw").disabled=true;
+ $("motorNumber").textContent="？？";
+
+ if(!eventData){
+  $("eventName").textContent="開催大会なし";
+  $("status").textContent="抽選受付をお待ちください";
+  return;
+ }
+
+ $("eventName").textContent=eventData.name||"モーター抽選";
+
+ if(!entryData){
+  $("status").textContent="参加登録をお待ちください";
+  return;
+ }
+
+ if(entryData.revealed){
+  $("motorNumber").textContent=entryData.motor+"号機";
+  $("status").textContent="抽選完了！";
+  return;
+ }
+
+ if(eventData.status!=="open"){
+  $("status").textContent="現在は抽選受付時間外です";
+  return;
+ }
+
+ $("status").textContent="抽選受付中！";
+ $("draw").disabled=busy;
+}
+
+$("login").onclick=async()=>{
+ $("login").disabled=true;
+ try{
+  await signInWithEmailAndPassword(
+   auth,
+   $("email").value.trim(),
+   $("password").value
+  );
+  $("password").value="";
+  $("message").textContent="";
+ }catch(e){
+  $("message").textContent="ログインできませんでした";
+ }finally{
+  $("login").disabled=false;
+ }
+};
+
+$("logout").onclick=()=>signOut(auth);
+
+function showError(e){
+ $("message").textContent="接続エラー："+e.code;
+}
+
+onAuthStateChanged(auth,async user=>{
+ clearListeners();
+ eventId=null;
+ eventData=null;
+ entryData=null;
+
+ $("loginArea").hidden=!!user;
+ $("drawArea").hidden=!user;
+
+ if(!user)return;
+
+ $("nickname").textContent="";
+ render();
+
+ try{
+  const p=await getDoc(doc(db,"profiles",user.uid));
+  if(auth.currentUser?.uid!==user.uid)return;
+  $("nickname").textContent=p.data()?.nickname||"プレイヤー";
+ }catch(e){
+  showError(e);
+ }
+
+ if(auth.currentUser?.uid!==user.uid)return;
+
+ let eventStop=null;
+ let entryStop=null;
+
+ stops.push(()=>{
+  eventStop?.();
+  entryStop?.();
+ });
+
+ stops.push(onSnapshot(
+  doc(db,"motorEvents","current"),
+  snap=>{
+   eventStop?.();
+   entryStop?.();
+
+   eventId=snap.data()?.eventId||null;
+   eventData=null;
+   entryData=null;
+   render();
+
+   if(!eventId)return;
+
+   const id=eventId;
+
+   eventStop=onSnapshot(
+    doc(db,"motorEvents",id),
+    s=>{
+     if(eventId!==id)return;
+     eventData=s.data()||null;
+     render();
+    },showError
+   );
+
+   entryStop=onSnapshot(
+    doc(db,"motorEvents",id,"entries",user.uid),
+    s=>{
+     if(eventId!==id)return;
+     entryData=s.data()||null;
+     render();
+    },showError
+   );
+  },showError
+ ));
+});
+
+$("draw").onclick=async()=>{
+ const user=auth.currentUser;
+ const id=eventId;
+
+ if(!user||!id||busy)return;
+
+ busy=true;
+ render();
+
+ try{
+  const eventRef=doc(db,"motorEvents",id);
+  const entryRef=doc(db,"motorEvents",id,"entries",user.uid);
+
+  await runTransaction(db,async t=>{
+   const e=await t.get(eventRef);
+   const p=await t.get(entryRef);
+
+   if(e.data()?.status!=="open"){
+    throw Error("抽選受付時間外です");
+   }
+
+   if(!p.exists()){
+    throw Error("参加登録されていません");
+   }
+
+   if(p.data().revealed){
+    return;
+   }
+
+   t.update(entryRef,{revealed:true});
+  });
+
+  $("message").textContent="モーター抽選完了！";
+
+ }catch(e){
+  $("message").textContent=e.message;
+ }finally{
+  busy=false;
+  render();
+ }
+};
+</script>
+</body>
+</html>
+

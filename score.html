@@ -632,7 +632,6 @@ function renderSchedule(){
  <div class="race-row">
  <span class="lane c${i+1}">${i+1}</span>
  <span class="name">${esc(player(id).name)}</span>
- <small>${state.motors[id]??"-"}号機</small>
  </div>`).join("")}
  <button class="secondary" onclick="openRace('${r.id}')">
  結果入力

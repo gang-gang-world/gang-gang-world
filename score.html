@@ -1258,16 +1258,6 @@ function scheduleImage(){
 
  saveImage("予選出走表",rows);
 }
-  const filter=$("roundFilter").value||"all";
- const rows=[];
-
- state.races.filter(r=>
-  filter==="all"||String(r.round)===filter
- ).forEach(r=>{
-  rows.push("━━ "+r.round+"R "+r.group+" ━━");
-
- saveImage("予選出走表",rows);
-}
 
 function rankingImage(){
  const rows=calculateRanking().map((p,i)=>

@@ -1257,14 +1257,6 @@ function scheduleImage(){
  ).forEach(r=>{
   rows.push("━━ "+r.round+"R "+r.group+" ━━");
 
-  r.players.forEach((id,i)=>{
-   rows.push(
-    (i+1)+"号艇　"+player(id).name+
-    "　"+(state.motors[id]??"-")+"号機"
-   );
-  });
- });
-
  saveImage("予選出走表",rows);
 }
 

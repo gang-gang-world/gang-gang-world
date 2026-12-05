@@ -1242,14 +1242,22 @@ function saveImage(title,rows){
  },"image/png");
 }
 
-function motorImage(){
- const rows=state.players.map(p=>
-  p.name+"　　"+(state.motors[p.id]??"-")+"号機"
- );
- saveImage("モーター抽選結果",rows);
-}
-
 function scheduleImage(){
+ const filter=$("roundFilter").value||"all";
+ const rows=[];
+
+ state.races.filter(r=>
+  filter==="all"||String(r.round)===filter
+ ).forEach(r=>{
+  rows.push("━━ "+r.round+"R "+r.group+" ━━");
+
+  r.players.forEach((id,i)=>{
+   rows.push((i+1)+"号艇　"+player(id).name);
+  });
+ });
+
+ saveImage("予選出走表",rows);
+}
  const filter=$("roundFilter").value||"all";
  const rows=[];
 

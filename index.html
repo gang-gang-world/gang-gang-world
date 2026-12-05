@@ -3108,15 +3108,13 @@ function renderOdds() {
           race.status === "受付中"
         ) {
 
-          value = Math.max(
-            5,
-            Math.floor(
-              10 * (
-                base * 10000 + total * 0.75
-              ) / (
-                10000 + base * (totals[key] || 0)
-              )
-            ) / 10
+                    value = Math.min(999.9, Math.max(5,
+            Math.floor(10 * (
+              base * 0.7 +
+              0.3 * (base * 10000 + total * 0.75) /
+              (10000 + base * (totals[key] || 0))
+            )) / 10
+          ));
           );
 
         }

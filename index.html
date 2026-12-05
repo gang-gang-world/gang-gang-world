@@ -1037,6 +1037,7 @@ finalOdds[k] = Math.min(999.9, Math.max(5,
     (10000 + base * (totals[k] || 0))
   )) / 10
 ));
+      }
     return {...r,finalOdds};
   });
 }
@@ -3115,7 +3116,7 @@ function renderOdds() {
               (10000 + base * (totals[key] || 0))
             )) / 10
           ));
-          );
+        
 
         }
 

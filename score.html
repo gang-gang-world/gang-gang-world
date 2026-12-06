@@ -491,16 +491,22 @@ function startEvent(){
 }
 
 function generateSchedule(){
- const players=state.players.map(p=>p.id);
- const n=players.length;
- const boats=state.settings.boats;
- const groups=Math.ceil(n/boats);
- const base=Math.floor(n/groups);
- const remainder=n%groups;
+ const restMode=state.settings.groupMode==="rest";
+const groups=restMode
+ ?Math.max(1,Math.floor(n/boats))
+ :Math.ceil(n/boats);
 
- const sizes=Array.from({length:groups},(_,i)=>
-  base+(i<remainder?1:0)
- );
+const base=Math.floor(n/groups);
+const remainder=n%groups;
+
+const sizes=Array.from({length:groups},(_,i)=>
+ restMode
+ ?Math.min(n,boats)
+ :base+(i<remainder?1:0)
+);
+
+const restCount={};
+players.forEach(id=>restCount[id]=0);
 
  const lanes={};
  const pairs={};

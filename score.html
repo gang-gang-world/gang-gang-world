@@ -650,7 +650,9 @@ if(s.rest){
     const id=order[index];
     const s=slots[j];
 
-    blocks[s.group][s.lane]=id;
+    if(!s.rest){
+ blocks[s.group][s.lane]=id;
+}
 
     score+=cost[index][j];
    });

@@ -543,7 +543,9 @@ players.forEach(id=>restCount[id]=0);
    });
   }
  });
-
+while(slots.length<n){
+ slots.push({rest:true});
+}
  const largeCapacity=slots.filter(s=>!s.small).length;
 
  if(fixed.size>largeCapacity){

@@ -672,7 +672,13 @@ if(s.rest){
     best=blocks;
    }
   }
+const activePlayers=new Set(best.flat());
 
+players.forEach(id=>{
+ if(!activePlayers.has(id)){
+  restCount[id]++;
+ }
+});
   best.forEach((block,g)=>{
 
    block.forEach((id,lane)=>{

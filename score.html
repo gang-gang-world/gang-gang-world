@@ -477,6 +477,7 @@ function startEvent(){
 
  state.settings={
   boats:Number($("boatCount").value),
+  groupMode:$("groupMode").value,
   rounds:Math.max(1,Math.min(30,Number($("roundCount").value)||6)),
   points:defaults.map((p,i)=>Number($("point"+i).value)),
   penalty:Number($("penalty").value),

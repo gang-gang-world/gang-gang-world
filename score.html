@@ -235,6 +235,11 @@ td,th{padding:10px 7px;border-bottom:1px solid var(--line);text-align:center}
 <input id="roundCount" type="number" min="1" max="30" value="6">
 </div>
 </div>
+ <label>出走表の編成方式</label>
+<select id="groupMode">
+ <option value="balanced">均等編成（休みなし）</option>
+ <option value="rest">最大艇数優先（休みあり）</option>
+</select>
 <h3>着順別配点</h3>
 <div id="pointSettings" class="points"></div>
 <div class="grid">

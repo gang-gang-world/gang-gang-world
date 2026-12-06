@@ -747,7 +747,22 @@ function player(id){
   team:""
  };
 }
+function restingPlayers(round){
+ const active=new Set(
+  state.races
+   .filter(r=>r.round===round)
+   .flatMap(r=>r.players)
+ );
 
+ return state.players.filter(p=>!active.has(p.id));
+}
+
+function isLastGroup(r){
+ const races=state.races.filter(
+  x=>x.round===r.round
+ );
+ return races[races.length-1]?.id===r.id;
+}
 function renderMotors(){
  $("motorList").innerHTML=`
  <div class="scroll">

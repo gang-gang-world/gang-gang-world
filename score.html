@@ -493,58 +493,181 @@ function generateSchedule(){
  const remainder=n%groups;
 
  const sizes=Array.from({length:groups},(_,i)=>
- base+(i<remainder?1:0));
+  base+(i<remainder?1:0)
+ );
 
  const lanes={};
  const pairs={};
+ const smallCount={};
+ const races=[];
 
  players.forEach(id=>{
   lanes[id]=Array(6).fill(0);
   pairs[id]={};
+  smallCount[id]=0;
  });
 
- const races=[];
+ const fixedNames=($("fixedPlayers")?.value||"")
+  .split(/[\n,、，]/)
+  .map(v=>v.trim())
+  .filter(Boolean);
+
+ const fixed=new Set(
+  state.players
+   .filter(p=>fixedNames.includes(p.name))
+   .map(p=>p.id)
+ );
+
+ const maxSize=Math.max(...sizes);
+
+ const slots=[];
+
+ sizes.forEach((size,g)=>{
+  for(let lane=0;lane<size;lane++){
+   slots.push({
+    group:g,
+    lane:lane,
+    small:size<maxSize
+   });
+  }
+ });
+
+ const largeCapacity=slots.filter(s=>!s.small).length;
+
+ if(fixed.size>largeCapacity){
+  alert("固定選手が多すぎるため、固定設定を解除して編成します");
+  fixed.clear();
+ }
+
+ function matching(cost){
+  const u=Array(n+1).fill(0);
+  const v=Array(n+1).fill(0);
+  const p=Array(n+1).fill(0);
+  const way=Array(n+1).fill(0);
+
+  for(let i=1;i<=n;i++){
+   p[0]=i;
+   let j0=0;
+
+   const minv=Array(n+1).fill(Infinity);
+   const used=Array(n+1).fill(false);
+
+   do{
+    used[j0]=true;
+    const i0=p[j0];
+    let delta=Infinity;
+    let j1=0;
+
+    for(let j=1;j<=n;j++){
+     if(used[j])continue;
+
+     const cur=cost[i0-1][j-1]-u[i0]-v[j];
+
+     if(cur<minv[j]){
+      minv[j]=cur;
+      way[j]=j0;
+     }
+
+     if(minv[j]<delta){
+      delta=minv[j];
+      j1=j;
+     }
+    }
+
+    for(let j=0;j<=n;j++){
+     if(used[j]){
+      u[p[j]]+=delta;
+      v[j]-=delta;
+     }else{
+      minv[j]-=delta;
+     }
+    }
+
+    j0=j1;
+
+   }while(p[j0]!==0);
+
+   do{
+    const j1=way[j0];
+    p[j0]=p[j1];
+    j0=j1;
+   }while(j0!==0);
+  }
+
+  return p.slice(1).map(i=>i-1);
+ }
 
  for(let r=1;r<=state.settings.rounds;r++){
+
   let best=null;
   let bestCost=Infinity;
 
-  for(let t=0;t<500;t++){
+  for(let t=0;t<60;t++){
+
    const order=shuffle(players);
-   let offset=0;
-   let cost=0;
-   const blocks=[];
 
-   sizes.forEach(size=>{
-    const block=order.slice(offset,offset+size);
-    offset+=size;
+   const cost=order.map(id=>
+    slots.map(s=>{
 
-    block.forEach((id,lane)=>{
-     cost+=lanes[id][lane]*100;
+     if(fixed.has(id)&&s.small){
+      return 1000000000;
+     }
+
+     return (
+      lanes[id][s.lane]*100000+
+      smallCount[id]*(s.small?1000:0)+
+      Math.random()*100
+     );
+    })
+   );
+
+   const assigned=matching(cost);
+
+   const blocks=sizes.map(size=>
+    Array(size).fill(null)
+   );
+
+   let score=0;
+
+   assigned.forEach((index,j)=>{
+    const id=order[index];
+    const s=slots[j];
+
+    blocks[s.group][s.lane]=id;
+
+    score+=cost[index][j];
+   });
+
+   blocks.forEach(block=>{
+    block.forEach(id=>{
      block.forEach(other=>{
       if(id!==other){
-       cost+=(pairs[id][other]||0)*4;
+       score+=(pairs[id][other]||0)*20;
       }
      });
     });
-
-    blocks.push(block);
    });
 
-   if(cost<bestCost){
-    bestCost=cost;
+   if(score<bestCost){
+    bestCost=score;
     best=blocks;
    }
-
-   if(cost===0)break;
   }
 
   best.forEach((block,g)=>{
+
    block.forEach((id,lane)=>{
+
     lanes[id][lane]++;
+
+    if(block.length<maxSize){
+     smallCount[id]++;
+    }
+
     block.forEach(other=>{
-     if(other!==id){
-      pairs[id][other]=(pairs[id][other]||0)+1;
+     if(id!==other){
+      pairs[id][other]=
+       (pairs[id][other]||0)+1;
      }
     });
    });

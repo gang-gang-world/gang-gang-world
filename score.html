@@ -797,10 +797,16 @@ function renderSchedule(){
  <span class="lane c${i+1}">${i+1}</span>
  <span class="name">${esc(player(id).name)}</span>
  </div>`).join("")}
- <button class="secondary" onclick="openRace('${r.id}')">
- 結果入力
- </button>
- </div>`).join("");
+ ${isLastGroup(r)&&restingPlayers(r.round).length
+ ?`<div class="notice">
+  休み：${restingPlayers(r.round)
+   .map(p=>esc(p.name)).join("、")}
+ </div>`
+ :""}
+<button class="secondary" onclick="openRace('${r.id}')">
+結果入力
+</button>
+</div>`).join("");
 }
 
 function openRace(id){

@@ -1415,9 +1415,14 @@ function scheduleImage(){
   rows.push("━━ "+r.round+"R "+r.group+" ━━");
 
   r.players.forEach((id,i)=>{
-   rows.push((i+1)+"号艇　"+player(id).name);
-  });
- });
+ rows.push((i+1)+"号艇　"+player(id).name);
+});
+
+if(isLastGroup(r)&&restingPlayers(r.round).length){
+ rows.push("休み："+restingPlayers(r.round)
+  .map(p=>p.name).join("、"));
+}
+});
 
  saveImage("予選出走表",rows);
 }

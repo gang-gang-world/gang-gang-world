@@ -622,7 +622,10 @@ while(slots.length<n){
 
    const cost=order.map(id=>
     slots.map(s=>{
-
+if(s.rest){
+ return restCount[id]*100000000+
+ Math.random()*100;
+}
      if(fixed.has(id)&&s.small){
       return 1000000000;
      }

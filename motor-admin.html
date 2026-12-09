@@ -411,9 +411,9 @@ onAuthStateChanged(auth,async user=>{
  try{
 
   const isAdmin=user.uid===owner||
-   (await getDoc(
-    doc(db,"coAdmins",user.uid)
-   )).exists();
+ (await getDoc(
+  doc(db,"motorAdmins",user.uid)
+ )).exists();
 
   if(auth.currentUser?.uid!==user.uid)return;
 

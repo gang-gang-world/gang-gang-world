@@ -1394,24 +1394,35 @@ function saveImage(title,rows){
   ctx.fillText(String(row),65,y+44,w-130);
  });
 
- canvas.toBlob(blob=>{
-  if(!blob){
-   alert("画像の作成に失敗しました");
-   return;
-  }
+  const imageUrl=canvas.toDataURL("image/png");
 
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");
-  a.href=url;
-  a.download=title+".png";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+ if(imageUrl==="data:,"){
+  alert("画像が大きすぎます。ラウンドを指定してください");
+  return;
+ }
 
-  setTimeout(()=>{
-   URL.revokeObjectURL(url);
-  },60000);
- },"image/png");
+ document.getElementById("ggwImagePreview")?.remove();
+
+ const overlay=document.createElement("div");
+ overlay.id="ggwImagePreview";
+ overlay.style.cssText="position:fixed;inset:0;z-index:99999;background:#080c14;overflow:auto;padding:15px;";
+
+ const close=document.createElement("button");
+ close.textContent="閉じる";
+ close.onclick=()=>overlay.remove();
+
+ const guide=document.createElement("p");
+ guide.textContent="画像を長押しして写真に保存してください";
+ guide.style.cssText="color:#edc66b;text-align:center;font-weight:bold;";
+
+ const img=document.createElement("img");
+ img.src=imageUrl;
+ img.style.cssText="width:100%;height:auto;display:block;";
+
+ overlay.appendChild(close);
+ overlay.appendChild(guide);
+ overlay.appendChild(img);
+ document.body.appendChild(overlay);
 }
 
 function scheduleImage(){

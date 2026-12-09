@@ -418,7 +418,7 @@ onAuthStateChanged(auth,async user=>{
   if(auth.currentUser?.uid!==user.uid)return;
 
   if(!isAdmin){
-   message("管理者専用ページです");
+   message("管理者未登録：あなたのUIDは "+user.uid);
    return;
   }
 
